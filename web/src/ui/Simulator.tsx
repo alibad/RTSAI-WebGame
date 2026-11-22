@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { Anchor, ArrowLeft, Building2, Castle, Diamond, Eraser, EyeOff, Map as MapIcon, MousePointerClick, Pause, Pencil, Plane, Play, Redo2, RotateCcw, Shield, ShieldCheck, SkipBack, SkipForward, Sparkles, Split, StepForward, Swords, Target, Trash2, Truck, Undo2, Users, X } from "lucide-react";
+import { Anchor, ArrowLeft, Building2, Castle, Diamond, Eraser, EyeOff, FlaskConical, Map as MapIcon, MousePointerClick, Pause, Pencil, Plane, Play, Redo2, RotateCcw, Shield, ShieldCheck, SkipBack, SkipForward, Sparkles, Split, StepForward, Swords, Target, Trash2, Truck, Undo2, Users, X } from "lucide-react";
 import type { Game } from "../game";
 import { AI_SKILLS, battleStats, type AiSkill, type Sandbox, type SandboxOrder, type SimUnit } from "../sandbox";
 import { planBattle } from "../battle-plan";
@@ -104,6 +104,30 @@ function MapCard({ game, sandbox, editMap }: { game: Game; sandbox: Sandbox; edi
   );
 }
 
+/**
+ * Experimental pieces (the Concept Forge's drafts): a local drafts build puts experimental.json beside the page
+ * (RTSAI-Mod tools/build-unit-preview.py with RTSAI_FORGE_DRAFTS). They are never in a faction's roster or build menu;
+ * the switch adds the faction's own as a separate group, off by default. rtsai.net never has the file, and the page only
+ * asks for it on a local build.
+ */
+type Experimental = Map<string, Set<string>>;
+let experimentalLoad: Promise<Experimental | null> | null = null;
+function loadExperimental(): Promise<Experimental | null> {
+  if (!location.pathname.includes("/local-builds/")) return Promise.resolve(null);
+  return experimentalLoad ??= fetch("experimental.json").then(async (r) => {
+    if (!r.ok || !(r.headers.get("content-type") ?? "").includes("json")) return null;
+    const j = await r.json() as { units?: { actor: string; faction: string }[] };
+    const by: Experimental = new Map();
+    for (const u of j.units ?? []) { if (!by.has(u.faction)) by.set(u.faction, new Set()); by.get(u.faction)!.add(u.actor); }
+    return by.size ? by : null;
+  }).catch(() => null);
+}
+function useExperimental() {
+  const [list, setList] = useState<Experimental | null>(null);
+  useEffect(() => { let live = true; void loadExperimental().then((l) => { if (live) setList(l); }); return () => { live = false; }; }, []);
+  return list;
+}
+
 function EditPanel({ game, sandbox, editMap }: { game: Game; sandbox: Sandbox; editMap: () => void }) {
   const st = useStore((s) => s.sandbox)!;
   const icons = useStore((s) => s.icons);
@@ -116,6 +140,8 @@ function EditPanel({ game, sandbox, editMap }: { game: Game; sandbox: Sandbox; e
   // ?prompt= (the coach's "Practice this", old Scenario workshop links) fills the request.
   const [request, setRequest] = useState(() => new URLSearchParams(location.search).get("prompt") ?? "");
   const [planning, setPlanning] = useState(false);
+  const experimentalList = useExperimental();
+  const [experimental, setExperimental] = useState(false);
   const patch = (p: Partial<typeof st>) => set({ sandbox: { ...st, ...p } });
   const side = st.side;
   const settings = st.sides[side];
@@ -130,17 +156,20 @@ function EditPanel({ game, sandbox, editMap }: { game: Game; sandbox: Sandbox; e
   })), [nations]);
   const faction = side === 0 ? st.fa : st.fb;
   const roster = st.rosters[faction];
+  const extra = experimental ? experimentalList?.get(faction) ?? null : null;
+  const offered = (name: string) => !roster || roster.includes(name) || Boolean(extra?.has(name));
   useEffect(() => { setHover(null); }, [faction, side]);
   useEffect(() => {
-    if (phase === "playing" && roster) game.requestIcons(st.units.filter((u) => roster.includes(u.name)).map((u) => u.name), faction);
-  }, [game, faction, phase, st.units, roster]);
-  const kinds = KINDS.filter((k) => st.units.some((u) => u.kind === k.id && (!roster || roster.includes(u.name))));
+    if (phase === "playing" && roster) game.requestIcons(st.units.filter((u) => roster.includes(u.name) || extra?.has(u.name)).map((u) => u.name), faction);
+  }, [game, faction, phase, st.units, roster, extra]);
+  const kinds = KINDS.filter((k) => st.units.some((u) => u.kind === k.id && offered(u.name)));
   const activeKind = kinds.some(k => k.id === kind) ? kind : kinds.find(k => k.id === "vehicle")?.id ?? kinds[0]?.id ?? kind;
   const category = KINDS.find(k => k.id === activeKind)?.label.toLowerCase() ?? "units";
   const units = st.units
-    .filter((u) => (!roster || roster.includes(u.name)) && u.kind === activeKind
+    .filter((u) => offered(u.name) && u.kind === activeKind
       && (!query || u.label.toLowerCase().includes(query.toLowerCase()) || u.name.includes(query.toLowerCase())))
-    .sort((a, b) => Number(b.modern) - Number(a.modern) || a.cost - b.cost || a.label.localeCompare(b.label));
+    // The faction's own units first; experimental pieces after them.
+    .sort((a, b) => Number(Boolean(extra?.has(a.name))) - Number(Boolean(extra?.has(b.name))) || Number(b.modern) - Number(a.modern) || a.cost - b.cost || a.label.localeCompare(b.label));
 
   const describe = async () => {
     if (!request.trim() || planning) return;
@@ -172,6 +201,13 @@ function EditPanel({ game, sandbox, editMap }: { game: Game; sandbox: Sandbox; e
         <Seg<AiSkill> label="Enemy AI skill" value={st.skill} onChange={(v) => sandbox.setSkill(v)} options={(Object.keys(AI_SKILLS) as AiSkill[]).map((k) => ({ value: k, label: AI_SKILLS[k].label, title: AI_SKILLS[k].hint }))} />
       </div>
 
+      {experimentalList?.has(faction) && (
+        <label className="sim-row sim-experimental" title="The Concept Forge's experimental pieces for this nation, as their own group after its units. Never in the game's build menus.">
+          <span className="sim-row-label"><FlaskConical size={13} aria-hidden="true" /> Experimental</span>
+          <span className="sim-switch"><input type="checkbox" checked={experimental} onChange={(e) => { setExperimental(e.target.checked); patch({ brush: null }); }} data-testid="sim-experimental" />
+            <small>{experimental ? `${experimentalList.get(faction)!.size} extra pieces shown` : "Off: only the nation's own units"}</small></span>
+        </label>
+      )}
       <div className="sim-kinds" role="tablist" aria-label="What to place">
         {kinds.map((k) => (
           <button key={k.id} type="button" role="tab" aria-selected={activeKind === k.id} title={k.label} onClick={() => { setKind(k.id); setQuery(""); setHover(null); patch({ brush: null }); }}>{k.icon}<span>{k.label}</span></button>
@@ -186,7 +222,7 @@ function EditPanel({ game, sandbox, editMap }: { game: Game; sandbox: Sandbox; e
             onDragStart={(e) => { e.dataTransfer.setData("application/x-rtsai-unit", u.name); e.dataTransfer.effectAllowed = "copy"; }}
             onMouseEnter={() => setHover(u)}
             onClick={() => patch({ brush: st.brush === u.name ? null : u.name, placed: null })}
-            className="cameo sim-unit hud-inset">
+            className={cn("cameo sim-unit hud-inset", extra?.has(u.name) && "is-experimental")}>
             {icons[iconKey(u.name, faction)] ? <img src={icons[iconKey(u.name, faction)]!} alt="" draggable={false} /> : <div className="grid aspect-[60/48] w-full place-items-center px-1 text-center text-[9px] leading-tight text-[var(--muted-foreground)]">{u.label}</div>}
             <span className="sim-cost digits">{u.cost > 0 ? u.cost.toLocaleString() : "Free"}</span>
           </button>

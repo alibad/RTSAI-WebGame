@@ -730,6 +730,11 @@
 .sim-side-text small { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); }
 .sim-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
 .sim-row-label { font-size: 11px; color: var(--muted-foreground); }
+.sim-experimental .sim-row-label { display: inline-flex; align-items: center; gap: 4px; }
+.sim-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted-foreground); cursor: pointer; }
+.sim-switch input { accent-color: #9b7be0; }
+.sim-unit.is-experimental { box-shadow: inset 0 0 0 1px #9b7be0; }
+.sim-unit.is-experimental::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #9b7be0; }
 .sim-field-label { margin: 4px 0 -4px; font-size: 11px; color: var(--muted-foreground); }
 .sim-kinds { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
 .sim-kinds button { display: grid; height: 34px; place-items: center; border-radius: 4px; color: var(--muted-foreground); transition: background .15s, color .15s; }
