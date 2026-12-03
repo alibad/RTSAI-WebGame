@@ -14,6 +14,8 @@
 //   node tools/release-play.mjs abort                   gives up the prepared release (and the lock)
 //   node tools/release-play.mjs campaign [--dry]        publishes changed campaign files (cdn.mutable) on their own;
 //     they reach players at once (the page does not pin them), so this needs the owner's approval like a promote.
+//     --remove <campaign-v2/folder/> (repeatable) also takes a folder no chapter reads off Cloudflare; it is moved to
+//     cdn.retiredDir, never deleted.
 // The release in progress is <work>/release.json; it is also the lock: one release at a time on this machine.
 // Receipts of finished releases are in <work>/releases/.
 import { execFileSync, execSync, spawn, spawnSync } from "node:child_process";
@@ -463,12 +465,13 @@ function folderManifest(dir) {
   return files;
 }
 
-async function cdnPublish(rel, roots, liveBuild) {
+async function cdnPublish(rel, roots, liveBuild, retiring = []) {
   const dir = config.cdn.dir;
   const added = [];
   // 0. Retired roots leave the deployment so it stays under Cloudflare's file limit: they are moved to cdn.retiredDir
   //    (never deleted; move one back to serve it again). Never the live page's roots, nor a root this release adds.
-  const retired = (config.cdn.retired ?? []).map((r) => r.replace(/\/?$/, "/"));
+  //    `retiring` adds campaign folders taken off by `campaign --remove`, handled the same way.
+  const retired = [...(config.cdn.retired ?? []), ...retiring].map((r) => r.replace(/\/?$/, "/"));
   for (const r of retired) {
     if (r === liveBuild.rtRoot || r === liveBuild.dataRoot || r in roots) refuse(`${r} is live or being added: it cannot be retired`);
     const from = path.join(dir, r), to = path.join(config.cdn.retiredDir, r);
@@ -919,10 +922,25 @@ async function campaign() {
   const control = new Set(["MANIFEST.json", "_headers", "404.html"]);
   const outside = Object.keys(local).filter((p) => !mutable(p) && !control.has(p) && local[p] !== liveManifest.files[p]);
   if (outside.length) refuse(`${config.cdn.dir} differs from the live manifest outside the campaign files (${outside.length}, e.g. ${outside.slice(0, 5).join(", ")}): that is a release, use prepare`);
-  const changed = Object.keys(local).filter((p) => mutable(p) && local[p] !== liveManifest.files[p]).sort();
-  if (!changed.length) { say("no campaign file differs from what Cloudflare serves"); return; }
-  step(`campaign files to publish (${changed.length})`);
+  // --remove: a campaign folder no chapter reads any more (3 Dec 2026: the Lebanon chapter's folder under its old name,
+  // a public address carrying that name). Its name is given here, never written into git; the receipt records it.
+  const remove = all("remove").map((r) => String(r ?? "").replace(/\\/g, "/").replace(/\/?$/, "/"));
+  for (const r of remove) {
+    if (!mutable(r) || (config.cdn.mutable ?? []).includes(r) || r.includes("..") || r.startsWith("/")) refuse(`--remove ${r}: give one folder inside ${(config.cdn.mutable ?? []).join(", ")}`);
+    const id = r.slice(0, -1).split("/").pop();
+    for (const m of config.cdn.mutable ?? []) {
+      const index = path.join(config.cdn.dir, m, "index.json");
+      if (fs.existsSync(index) && fs.readFileSync(index, "utf8").includes(`"${id}"`)) refuse(`--remove ${r}: ${index} still names "${id}"`);
+    }
+    if (!Object.keys(liveManifest.files).some((p) => p.startsWith(r))) refuse(`--remove ${r}: ${host} serves no file there`);
+  }
+  const removed = Object.keys(liveManifest.files).filter((p) => remove.some((r) => p.startsWith(r))).sort();
+  const changed = Object.keys(local).filter((p) => mutable(p) && !remove.some((r) => p.startsWith(r)) && local[p] !== liveManifest.files[p]).sort();
+  if (!changed.length && !removed.length) { say("no campaign file differs from what Cloudflare serves"); return; }
+  if (changed.length) step(`campaign files to publish (${changed.length})`);
   for (const p of changed) say(`  ${p in liveManifest.files ? "changed" : "new    "} ${p} (${local[p]} bytes)`);
+  if (removed.length) step(`campaign files to take off ${host} (${removed.length}; kept in ${config.cdn.retiredDir})`);
+  for (const p of removed) say(`  remove  ${p}`);
   if (dry) { say("\n--dry: nothing deployed"); return; }
 
   fs.mkdirSync(work, { recursive: true });
@@ -932,13 +950,13 @@ async function campaign() {
   }
   const id = new Date().toISOString().replace(/[:.]/g, "-");
   const rel = path.join(work, "releases", id);
-  const state = { id, stage: "campaign files", pid: process.pid, cwd: repo, startedAt: new Date().toISOString(), dir: rel, changed };
+  const state = { id, stage: "campaign files", pid: process.pid, cwd: repo, startedAt: new Date().toISOString(), dir: rel, changed, removed };
   fs.mkdirSync(rel, { recursive: true });
   fs.writeSync(fd, JSON.stringify(state, null, 2));
   fs.closeSync(fd);
   try {
     step("cloudflare");
-    const cdn = await cdnPublish(rel, {}, live);
+    const cdn = await cdnPublish(rel, {}, live, remove);
     if (!cdn.deployed) refuse("Cloudflare was not deployed");
     step(`check ${host}`);
     for (const p of changed) {
@@ -949,10 +967,19 @@ async function campaign() {
       }
       if (size !== local[p]) refuse(`${host}${p} answers ${size < 0 ? `HTTP ${-size}` : `${size} bytes`}, not ${local[p]} bytes`);
     }
-    say(`  all ${changed.length} served at their size`);
+    if (changed.length) say(`  all ${changed.length} served at their size`);
+    for (const p of removed) {
+      let status = 0;
+      for (let i = 0; i < 20 && status !== 404; i++) {
+        status = await fetch(`${host}${p}?release=${Date.now()}`).then(async (r) => { await r.arrayBuffer(); return r.status; });
+        if (status !== 404) await sleep(3000);
+      }
+      if (status !== 404) refuse(`${host}${p} still answers HTTP ${status}`);
+    }
+    if (removed.length) say(`  all ${removed.length} removed file(s) answer 404`);
     Object.assign(state, { stage: "campaign files live", cdn, finishedAt: new Date().toISOString() });
     fs.writeFileSync(path.join(rel, "receipt.json"), JSON.stringify(state, null, 2) + "\n");
-    say(`\nLIVE: ${changed.length} campaign file(s) on ${host} (deployment ${cdn.deployment}, ${cdn.files} files). Receipt: ${path.join(rel, "receipt.json")}`);
+    say(`\nLIVE: ${changed.length} campaign file(s) published, ${removed.length} removed, on ${host} (deployment ${cdn.deployment}, ${cdn.files} files). Receipt: ${path.join(rel, "receipt.json")}`);
   } finally {
     fs.rmSync(lockFile, { force: true });
   }
