@@ -477,7 +477,7 @@ async function cdnPublish(rel, roots, liveBuild, retiring = []) {
     const from = path.join(dir, r), to = path.join(config.cdn.retiredDir, r);
     if (fs.existsSync(from)) {
       if (fs.existsSync(to)) refuse(`${to} already exists: compare it with ${from} by hand`);
-      fs.mkdirSync(config.cdn.retiredDir, { recursive: true });
+      fs.mkdirSync(path.dirname(to), { recursive: true });
       fs.renameSync(from, to);
       say(`  retired ${r} to ${config.cdn.retiredDir}`);
     } else if (!fs.existsSync(to)) refuse(`the retired root ${r} is in neither ${dir} nor ${config.cdn.retiredDir}`);
