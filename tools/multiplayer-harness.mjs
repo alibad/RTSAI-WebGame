@@ -61,11 +61,12 @@ function instrument({ hostRoutesOnly, net }) {
 
 /**
  * One player: an independent browser context (its own sign-in and storage) and its page.
- * `video`: a folder for the context's recording; `net`: { delay, jitter } ms on what this page sends.
+ * `video`: a folder for the context's recording; `net`: { delay, jitter } ms on what this page sends; `storageState`: a
+ * saved sign-in (Playwright storage state with IndexedDB, as tools/multiplayer-production-check.mjs saves it).
  */
-export async function openPlayer(browser, { name, viewport = { width: 1440, height: 900 }, video, hostRoutesOnly = true, net = {}, timeout = 60000 } = {}) {
+export async function openPlayer(browser, { name, viewport = { width: 1440, height: 900 }, video, hostRoutesOnly = true, net = {}, timeout = 60000, storageState } = {}) {
   const chromiumOnly = browser.browserType().name() === 'chromium' ? { permissions: ['camera', 'microphone', 'clipboard-read', 'clipboard-write'] } : {};
-  const context = await browser.newContext({ viewport, ...chromiumOnly, ...(video ? { recordVideo: { dir: video, size: viewport } } : {}) });
+  const context = await browser.newContext({ viewport, ...chromiumOnly, ...(video ? { recordVideo: { dir: video, size: viewport } } : {}), ...(storageState ? { storageState } : {}) });
   await context.addInitScript(instrument, { hostRoutesOnly, net });
   const opened = performance.now(), page = await context.newPage();
   const player = { name, context, page, opened, pageErrors: [], uid: '' };
