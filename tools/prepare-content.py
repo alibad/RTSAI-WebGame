@@ -279,7 +279,7 @@ def missions():
                 for x in ([u] if CLASSIC_MODE else [2*u+(v&1),2*u+1+(v&1)]):
                     if x<img.width: img.putpixel((x,v),color)
         img.save(d/'map.png')
-        mission['briefing']='\n\n'.join(p for p in (src/'briefing.md').read_text().split('\n\n') if not p.startswith('#') and not p.startswith('Sources:') and not p.startswith('- ') and not p.startswith('http'))
+        mission['briefing']='\n\n'.join(p for p in (src/'briefing.md').read_text(encoding='utf-8').split('\n\n') if not p.startswith('#') and not p.startswith('Sources:') and not p.startswith('- ') and not p.startswith('http'))
         mission['adaptation']='Adapted from the original Red Alert mission for RTS AI units and project terrain.'
         # Validate every named target at build time: a typo must not make a mission impossible to win.
         named=set(actors)
