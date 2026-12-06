@@ -42,7 +42,10 @@ async function saveSession(name) {
   const page = await context.newPage();
   await page.goto(`${origin}/signin?next=${encodeURIComponent(new URL(url).pathname)}`);
   console.log(`Sign in as the "${name}" player in the window that opened (10 minutes).`);
-  const who = await page.waitForFunction(signedInPlayer, null, { timeout: 600000, polling: 1000 }).then(h => h.jsonValue());
+  // Polled with evaluate (waitForFunction takes the async check's promise as an answer and returns at once).
+  let who = null;
+  for (const until = Date.now() + 600000; !who && Date.now() < until; await H.sleep(1000)) who = await page.evaluate(signedInPlayer).catch(() => null);
+  if (!who) throw Error(`No sign-in for "${name}" within 10 minutes`);
   await context.storageState({ path: sessionFile(name), indexedDB: true });
   console.log(`Saved ${who.email || who.uid} as "${name}" in ${sessionFile(name)} (keep it private: it signs in as that player).`);
   await browser.close();
