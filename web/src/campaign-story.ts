@@ -27,7 +27,7 @@ const story: CampaignStory = {
       "id": "red-sea",
       "act": "Act I",
       "title": "The Lifeline",
-      "premise": "Summer 2026. On one coast in crisis the radar goes quiet and the picture starts to lie. Keep aid moving, restore the coastal picture, and see the ships through. These three chapters are source-dated: their background ends on 11 August 2026, and nothing after that date is depicted.",
+      "premise": "Summer 2026. On one coast in crisis the radar goes quiet and the picture starts to lie. Keep aid moving, restore the coastal picture, and see the ships through. These chapters are source-dated: their background ends on 11 August 2026, and nothing after that date is depicted.",
       "missions": [
         "jizan-corridor",
         "hodeidah-lifeline",
@@ -83,7 +83,7 @@ const story: CampaignStory = {
     "hodeidah-lifeline": {
       "title": "The Return Journey",
       "location": "Hodeidah relief corridor",
-      "status": "playable",
+      "status": "coming",
       "speaker": "nabil",
       "intro": "The supplies have reached the coast. Now they must reach the people inland. You take command from the other side of the corridor, where a surveillance sweep is approaching and an evacuation convoy still needs a way home. Disperse your mobile force, protect the deliveries, and keep the return route open.",
       "tactics": "Move mobile forces out of the surveillance zone early. Keep a reserve along the return route instead of sending every unit with the first convoy.",
