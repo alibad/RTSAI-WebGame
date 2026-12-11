@@ -27,7 +27,7 @@ const story: CampaignStory = {
       "id": "red-sea",
       "act": "Act I",
       "title": "The Lifeline",
-      "premise": "2026. On one coast in crisis the radar goes quiet and the picture starts to lie. Keep aid moving, restore the coastal picture, and see the ships through.",
+      "premise": "Summer 2026. On one coast in crisis the radar goes quiet and the picture starts to lie. Keep aid moving, restore the coastal picture, and see the ships through. These three chapters are source-dated: their background ends on 11 August 2026, and nothing after that date is depicted.",
       "missions": [
         "jizan-corridor",
         "hodeidah-lifeline",
@@ -112,7 +112,7 @@ const story: CampaignStory = {
     },
     "haitan-network": {
       "title": "Bring the Islands Online",
-      "location": "Fictional Haitan archipelago",
+      "location": "Skyroad test archipelago",
       "status": "playable",
       "speaker": "lin",
       "intro": "The command network is fragmented across the islands. Obsidian Directorate forces hold the approaches, and the water gate is the only practical route for your amphibious vehicles. Restore the network, secure the crossing, and combine reconnaissance, missiles, aircraft, and ships. Every restored link makes the next move possible.",

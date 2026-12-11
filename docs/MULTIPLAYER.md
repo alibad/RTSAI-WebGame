@@ -139,6 +139,25 @@ The relay test makes a guest whose browser may use relay routes only (the harnes
 players, and checks that each match opens through the relay, keeps full speed and step, and that both players'
 connection details name the relayed line. Without relay credentials it stops at once and says so (exit code 2).
 
+### On the live page, across networks
+
+`tools/multiplayer-relay-test.mjs` proves the relay on emulators and a local build. `tools/multiplayer-production-check.mjs`
+proves it on rtsai.net/play itself: real sign-ins, the deployed `relay` function, Cloudflare's relay and the released
+runtime. It deploys nothing; it only plays a match of its own.
+
+```powershell
+node tools/multiplayer-production-check.mjs --save-session host     # once per machine: sign in on rtsai.net in the window
+node tools/multiplayer-production-check.mjs --save-session guest    # a second account
+node tools/multiplayer-production-check.mjs --role both             # both players here, both forced onto the relay
+# The real cross-network check: two machines on different networks (for example home broadband and a phone hotspot).
+node tools/multiplayer-production-check.mjs --role host             # prints an invite
+node tools/multiplayer-production-check.mjs --role guest --invite "<link>"
+```
+
+Saved sign-ins live in `~/.rtsai-mp-check` (or `RTSAI_MP_SESSIONS`), never in git. The receipt
+(`artifacts/multiplayer-production/<role>/receipt.json`) records whether the live function gave credentials, each
+line's route (`relay->…` or direct), the speed, and screenshots of Connection details.
+
 All three share `tools/multiplayer-harness.mjs`: players as independent Chromium contexts (Firefox too), the emulator
 build's test sign-in, every frame's time and SyncHash kept per page, and a shim on the direct line that holds every
 message back by half a ping, holds the line (a dropped connection), makes the other side unreachable (two networks
