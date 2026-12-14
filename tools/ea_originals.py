@@ -570,8 +570,9 @@ SMOKE_PALETTE = 'effect50alpha'
 # Missiles are their own smoke trails.
 NO_DAMAGE_SMOKE = ('v3rocket', 'dmisl')
 # RA2 gives its submarine no damage smoke (it fights underwater). The owner wants a badly damaged Typhoon to show it
-# when it is seen (14 Dec 2026): the ships' smoke, at the land units' height (the hull rides low).
-OWNER_DAMAGE_SMOKE = {'sub': {'kind': 'vehicle', 'naval': False, 'damageParticleSystems': [SMOKE_SYSTEM]}}
+# when it is seen (14 Dec 2026): the ships' smoke at the land units' height (the hull rides low), and a fire when
+# critical (the smoke alone barely showed over dark water).
+OWNER_DAMAGE_SMOKE = {'sub': {'kind': 'vehicle', 'naval': False, 'damageParticleSystems': [SMOKE_SYSTEM], 'fire': True}}
 
 
 def damage_smoke(name, cur: Node, out: Node, ra2):
@@ -599,6 +600,13 @@ def damage_smoke(name, cur: Node, out: Node, ra2):
     out.children.append(Node('WithIdleOverlay@' + DAMAGE_SMOKE, None, [
         Node('Image', 'r2fxsmoke'), Node('Sequence', 'idle'), Node('Palette', SMOKE_PALETTE),
         Node('Offset', '0,0,1024' if ra2.get('naval') else '0,0,512'), Node('RequiresCondition', f'{CONDITION} && {DAMAGE_SMOKE}')]))
+    if ra2.get('fire'):
+        # Critical (25%): a fire on the hull too, the modern ships' picture, so a low hull's damage reads at 1x.
+        out.children.append(Node('GrantConditionOnDamageState@' + DAMAGE_SMOKE + '-fire', None, [
+            Node('Condition', DAMAGE_SMOKE + '-fire'), Node('ValidDamageStates', 'Critical')]))
+        out.children.append(Node('WithIdleOverlay@' + DAMAGE_SMOKE + '-fire', None, [
+            Node('Image', 'r2fxfire-medium'), Node('Sequence', 'idle'), Node('Palette', SMOKE_PALETTE),
+            Node('Offset', '0,0,256'), Node('RequiresCondition', f'{CONDITION} && {DAMAGE_SMOKE}-fire')]))
     if out.get('GrantConditionOnFaction@' + CONDITION) is None:
         raise GenerationError(f'{name}: the original countries\' condition is not granted, so its damage smoke never shows')
     return True
