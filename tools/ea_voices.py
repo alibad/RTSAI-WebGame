@@ -32,6 +32,12 @@ coil's charge, Yuri's control and the superweapons. A trait field naming one of 
 tools/standalone-sfx.py synthesises one under each EA file name the rules expected) names the bundled original instead,
 where RA2 has it, on actors only the original countries field and on traits only they enable (ea-art). A trait that the
 modern countries' copy of a shared actor enables too keeps the stand-in (summary sharedTraitSounds).
+Every owner (owner, 14 Dec 2026, after hearing the "weird", "fake" sound again on China's, Iran's, Yemen's and America's
+parades): any weapon or trait sound, whoever fires or owns it, that resolves to one of the standalone game's synthesised
+stand-ins plays RA2's own clip instead where RA2 has it; a synthesised death bang (audio/sfx/rtsai-explode-*) plays RA2's
+explosion of the animation it draws, and the synthesised third anti-aircraft launch is dropped beside RA2's two. The
+modern countries' units, buildings and guns therefore sound like RA2's too; their own recorded sounds stay. Voices are not
+touched here. The summary's sharedTraitSounds is empty since then.
 Nothing here changes the simulation: voices, voice- and sound-only conditions and weapon and trait sounds.
 """
 from __future__ import annotations
@@ -67,6 +73,10 @@ DEATH_PREFIX = 'ea-death-'
 # The project's own death weapon with a building's crumble as its Report (the modern countries' side of a shared building).
 PROJECT_DEATH_PREFIX = 'project-death-'
 STAND_IN_DEATH = re.compile(r'(^|\|)audio/sfx/rtsai-explode-[a-z0-9-]+\.wav$', re.I)
+# The project's synthesised third anti-aircraft launch beside RA2's two (vapoat2a/vapoat2c): dropped where they play.
+STAND_IN_EXTRA = re.compile(r'(^|\|)audio/sfx/rtsai-aa-launch\.wav$', re.I)
+# A stand-in death bang on a weapon with no RA2 explosion drawn: RA2's explosion of the same size.
+STAND_IN_SIZE = {'small': 'Explosion09', 'medium': 'Explosion14', 'large': 'Explosion15'}
 # The project's explosions are drawn after RA2's animations of the same name; an actor RA2 gives no Explosion= list
 # (the Nuclear Reactor, which RA2 blows up with a nuke) sounds like the explosions it is drawn with.
 EXPLOSION_ANIMS = (('twlt', 'TWLT070'), ('bang', 'S_BANG48'), ('brnl', 'S_BRNL58'), ('clsn', 'S_CLSN58'), ('tumu', 'S_TUMU60'))
@@ -219,6 +229,7 @@ class VoiceGenerator:
         """Which actors get which original voice set, and the original clips that needs (before extraction)."""
         self.actors = {}
         self.skipped = {}
+        self._stand_ins = {}
         clips = set()
         for name in sorted(self.art.skirmish):
             if not self.art.skirmish[name] & set(E.COUNTRIES) or name not in self.art.cur or name not in self.art.ref:
@@ -282,7 +293,15 @@ class VoiceGenerator:
                 self.weapons[weapon.key] = {'sounds': sounds, 'firedBy': ['original countries']}
         self.deaths = self._plan_deaths()
         clips |= {c for specs in self.deaths.values() for s in specs for c in s['explosion'] + s['die']}
-        self._stand_ins = {}
+        # Every other weapon, whoever fires it: its stand-ins play RA2's clips (owner, 14 Dec 2026).
+        for key in sorted(self.cur_weapons):
+            if key.startswith('^') or key in self.weapons:
+                continue
+            sounds = weapon_sounds(self.cur_weapons[key])
+            swap = self._weapon_swap(key, sounds)
+            if swap:
+                clips |= {c for cs in swap.values() for c in cs}
+                self.weapons[key] = {'sounds': sounds, 'firedBy': ['every owner'], 'swap': swap}
         retail = getattr(getattr(self.art, 'retail', None), 'rules', None) or []
         self.trait_sounds, self.shared_trait_sounds = self._plan_trait_sounds(self._effective(retail))
         clips |= {c for fields in self.trait_sounds.values() for cs in fields.values() for c in cs}
@@ -302,6 +321,60 @@ class VoiceGenerator:
             rel = found.relative_to(self.art.mod_root / 'mods/rtsai').as_posix() + '/' if found is not None else ''
             self._stand_ins[clip] = rel.startswith(STAND_IN_AUDIO)
         return self._stand_ins[clip]
+
+    def _explosion_clips(self, weapon, warhead, token):
+        """RA2's explosion clips for a synthesised death bang (token) on a weapon's warhead: the sound of the animations
+        it draws (as _plan_deaths picks them), else RA2's explosion of the bang's size."""
+        facts = self.death_facts
+        drawn = [x.lower() for x in E.split_list((warhead.val('Explosions') if warhead is not None else '') or '')]
+        events = [facts['animations'].get(anim, '') for part, anim in EXPLOSION_ANIMS if any(part in x for x in drawn)]
+        if not any(facts['sounds'].get(e) for e in events):
+            size = re.search(r'rtsai-explode-([a-z]+)', token, re.I)
+            events = [STAND_IN_SIZE.get(size.group(1).lower(), 'Explosion14') if size else 'Explosion14']
+        out = []
+        for e in events:
+            for c in facts['sounds'].get(e, {}).get('clips', []):
+                if c not in out:
+                    out.append(c)
+        if not out:
+            raise VoiceError(f'{weapon}: no RA2 explosion for {token}')
+        return out
+
+    def _ra2_sounds(self, node, source, present):
+        """A generated weapon node (a twin of `source`) with its stand-ins playing RA2's clips, in place."""
+        swap = self._weapon_swap(source, weapon_sounds(node), node)
+        for (path, x), ra2 in swap.items():
+            found = [c for c in ra2 if c in present]
+            if ra2 and not found:
+                continue
+            parent = node
+            for key in path[:-1]:
+                parent = parent.get(key)
+            field = parent.get(path[-1])
+            names = []
+            for t in E.split_list(field.value):
+                for n in ([AUDIO_PREFIX + c for c in found] if t == x else [t]):
+                    if n not in names:
+                        names.append(n)
+            field.value = ', '.join(names)
+            self.used |= set(found)
+
+    def _weapon_swap(self, key, sounds, node=None):
+        """{(path, token): [RA2 clip, ...]} for each of a weapon's sounds that is a synthesised stand-in ([] drops it)."""
+        node = node if node is not None else self.cur_weapons[key]
+        swap = {}
+        for path, value in sounds.items():
+            tokens = E.split_list(value)
+            for x in tokens:
+                if STAND_IN_DEATH.search(x):
+                    swap[(path, x)] = self._explosion_clips(key, node.get(path[0]) if len(path) > 1 else None, x)
+                elif STAND_IN_EXTRA.search(x) and any(clip_file(t, strict=False) for t in tokens if t != x):
+                    swap[(path, x)] = []
+                else:
+                    f = clip_file(x, strict=False)
+                    if f and self._stand_in(f):
+                        swap[(path, x)] = [f]
+        return swap
 
     def _stand_in_fields(self, trait):
         """{field: [clip, ...]} of a trait's fields that name stand-ins only (voices have their own twins)."""
@@ -328,20 +401,15 @@ class VoiceGenerator:
     def _plan_trait_sounds(self, effective):
         """({actor: {(trait, field): [clip]}} the original countries hear: actors only they field and traits only they
         enable; {actor: [trait.field]} shared actors keep with the project's stand-ins)."""
-        countries = set(E.COUNTRIES)
+        # Every owner since 14 Dec 2026: a stand-in plays RA2's clip whoever owns the actor, so none is shared any more.
         mine, shared = {}, {}
         for name in sorted(effective):
-            owners = self.art.owners.get(name, set())
-            if name.startswith('^') or not owners & countries:
+            if name.startswith('^'):
                 continue
             for t in effective[name].children:
                 fields = self._stand_in_fields(t)
-                if not fields:
-                    continue
-                if owners <= countries or self.original_only_trait(t.val('RequiresCondition')):
+                if fields:
                     mine.setdefault(name, {}).update({(t.key, f): c for f, c in fields.items()})
-                else:
-                    shared.setdefault(name, []).extend(f'{t.key}.{f}' for f in fields)
         return mine, shared
 
     def _trait_sounds(self, present, rules):
@@ -514,6 +582,7 @@ class VoiceGenerator:
                         if w.val('Report'):
                             raise VoiceError(f'{spec["weapon"]}: a Report of its own; RA2\'s death cry has no place')
                         w.children.insert(0, E.Node('Report', ', '.join(die)))
+                    self._ra2_sounds(w, spec['weapon'], present)
                     if self._without_sounds(w) != self._without_sounds(self.cur_weapons[spec['weapon']]):
                         raise VoiceError(f'{twin}: differs from {spec["weapon"]} in more than its sounds')
                     weapons.append(w)
@@ -558,6 +627,8 @@ class VoiceGenerator:
                             if pw.val('Report'):
                                 raise VoiceError(f'{spec["weapon"]}: a Report of its own; the crumble has no place')
                             pw.children.insert(0, E.Node('Report', sounds))
+                            # The modern countries hear RA2's crumble and explosions too (14 Dec 2026).
+                            self._ra2_sounds(pw, spec['weapon'], present)
                             if self._without_sounds(pw) != self._without_sounds(self.cur_weapons[spec['weapon']]):
                                 raise VoiceError(f'{ptwin}: differs from {spec["weapon"]} in more than its sounds')
                             weapons.append(pw)
@@ -729,6 +800,16 @@ class VoiceGenerator:
             for path, value in spec['sounds'].items():
                 names = []
                 for x in E.split_list(value):
+                    if 'swap' in spec:
+                        # Only the stand-ins change; RA2 lacking every clip of one keeps it.
+                        ra2 = spec['swap'].get((path, x))
+                        found = [c for c in (ra2 or []) if c in present]
+                        if ra2 is None or (ra2 and not found):
+                            names.append(x)
+                        else:
+                            names += [AUDIO_PREFIX + c for c in found if AUDIO_PREFIX + c not in names]
+                            self.used |= set(found)
+                        continue
                     f = clip_file(x, strict=False)
                     if f and f in present:
                         names.append(AUDIO_PREFIX + f)
@@ -772,6 +853,12 @@ class VoiceGenerator:
         for key in before:
             if key not in self.weapons and not key.startswith('^') and weapon_sounds(before[key]) != weapon_sounds(check[key]):
                 raise VoiceError(f'{key}: its sounds would change')
+        # No weapon, whoever fires it, still plays a synthesised stand-in RA2 has (14 Dec 2026).
+        left = {k: [x for (_, x), ra2 in swap.items() if not ra2 or set(ra2) & present]
+                for k in check if not k.startswith('^') for swap in [self._weapon_swap(k, weapon_sounds(check[k]), check[k])]}
+        left = {k: v for k, v in left.items() if v}
+        if left:
+            raise VoiceError(f'weapons still playing synthesised stand-ins RA2 has: {left}')
         unused = sorted(present - self.used)
         if unused:
             raise VoiceError(f'extracted clips no voice set or weapon uses: {unused}')
