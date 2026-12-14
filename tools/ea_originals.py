@@ -560,11 +560,18 @@ def _set(node: Node, key, value):
 # DamageParticleSystems=...SmallGreySSys puffs small grey smoke (SGRYSMK1, half translucent, a puff every 10 of RA2's
 # 15 frames a second) once its health falls to ConditionYellow (50%, the engine's Heavy and Critical damage states).
 DAMAGE_SMOKE_FACTS = Path(__file__).resolve().parent / 'data/ra2-damage-smoke.json'
+# Which normals table each original voxel was lit with (tools/ra2-voxel-normals.py): an actor's RenderVoxels lights all
+# its parts with one table, and a Tiberian Sun model read with Red Alert 2's came out nearly flat black (the Black
+# Eagle, seen by the owner on 14 Dec 2026).
+VOXEL_NORMALS_FACTS = Path(__file__).resolve().parent / 'data/ra2-voxel-normals.json'
 DAMAGE_SMOKE = 'ea-damage-smoke'
 SMOKE_SYSTEM = 'SmallGreySSys'
 SMOKE_PALETTE = 'effect50alpha'
 # Missiles are their own smoke trails.
 NO_DAMAGE_SMOKE = ('v3rocket', 'dmisl')
+# RA2 gives its submarine no damage smoke (it fights underwater). The owner wants a badly damaged Typhoon to show it
+# when it is seen (14 Dec 2026): the ships' smoke, at the land units' height (the hull rides low).
+OWNER_DAMAGE_SMOKE = {'sub': {'kind': 'vehicle', 'naval': False, 'damageParticleSystems': [SMOKE_SYSTEM]}}
 
 
 def damage_smoke(name, cur: Node, out: Node, ra2):
@@ -642,12 +649,17 @@ def original_turrets(name, cur: Node, ref: Node, out: Node):
         twin += [Node('Turret', own), Node('Offset', reference.val('Offset')),
                  Node('RequiresCondition', both(CONDITION, stand_in.val('RequiresCondition')))]
         out.children.append(Node('Turreted@' + own, None, twin))
+        barrels = []
         for key, t in drawn:
             if t.val('Turret', 'primary') == turret:
                 node = out.get(key)
                 if node is None:
                     raise GenerationError(f'{name}.{key}: the original voxel trait is not generated; it cannot move to turret {own}')
-                _set(node, 'Turret', own)
+                if trait_type(key) == 'WithVoxelBarrel':
+                    # A barrel has no Turret field: it sits on its armament's turret (the Flak Track, 14 Dec 2026).
+                    barrels.append((node, t.val('Armament', 'primary')))
+                else:
+                    _set(node, 'Turret', own)
         armed = 0
         for node in out.children:
             if trait_type(node.key) != 'Armament' or not ORIGINAL_ONLY.search(node.val('RequiresCondition') or ''):
@@ -667,6 +679,12 @@ def original_turrets(name, cur: Node, ref: Node, out: Node):
         if not armed:
             raise GenerationError(f'{name}: no original-art armament fires from turret {turret}; moving its picture alone '
                                   'would leave the shots at the stand-in\'s place')
+        for node, armament in barrels:
+            twin = next((a.val('Name') for a in out.children if trait_type(a.key) == 'Armament' and a.val('Turret') == own
+                         and a.val('Name') == f'retail-armament-{armament}'), None)
+            if twin is None:
+                raise GenerationError(f'{name}: no original-art armament retail-armament-{armament} on turret {own} carries its barrel')
+            _set(node, 'Armament', twin)
         attacks = [(key, t) for key, t in traits(cur, 'AttackTurreted') if turret in split_list(t.val('Turrets', 'primary'))]
         if not attacks:
             raise GenerationError(f'{name}: no AttackTurreted turns turret {turret}, so turret {own} would never turn')
@@ -1027,7 +1045,7 @@ class Generator:
                         self.moved_turrets[name] = moved
             smoke = json.loads(DAMAGE_SMOKE_FACTS.read_text(encoding='utf-8'))['actors']
             self.damage_smoke = sorted(name for name in self.actors if name in by_key and smoke.get(name, {}).get('kind') != 'building'
-                                       and damage_smoke(name, self.cur[name], by_key[name], smoke.get(name)))
+                                       and damage_smoke(name, self.cur[name], by_key[name], smoke.get(name, OWNER_DAMAGE_SMOKE.get(name))))
         # Only the project "explosion" image: original ea-explosion keeps its own pivots.
         if not self.native_render_only:
             self.seq_nodes.extend(effect_anchors.anchor_patches(self, __import__(__name__)))
@@ -1076,6 +1094,36 @@ class Generator:
         d = seq.get('Defaults')
         fn = s.val('Filename') or (d.val('Filename') if d is not None else None)
         return fn, (self._resolve_file(fn) if fn else None)
+
+    def _normals_table(self, name, ref: Node, rv):
+        """The normals palette for the original model `rv` as `ref` draws it: the table its parts were lit with. Parts
+        on different tables (the Flak Track's Tiberian Sun barrel on a Red Alert 2 hull) take the body's, and are
+        listed in the summary (mixedNormals); OpenRA has one table per actor."""
+        if not hasattr(self, '_voxel_normals'):
+            self._voxel_normals = json.loads(VOXEL_NORMALS_FACTS.read_text(encoding='utf-8'))['voxels']
+            self.mixed_normals = {}
+        files = {}
+        for s in self.refmodels[rv].children:
+            files[s.key] = (s.value.split(',')[0].strip() if s.value else rv).lower()
+        parts = []
+        for t in ref.children:
+            tt = trait_type(t.key)
+            if tt not in VOXEL_TRAITS or (t.val('RequiresCondition') or '') == 'false':
+                continue
+            seq = t.val('Sequence', t.val('IdleSequence', VOXEL_DEFAULT_SEQUENCE[tt]))
+            if seq in files:
+                parts.append((tt, files[seq]))
+        if not parts:
+            parts = [('WithVoxelBody', files.get(VOXEL_DEFAULT_SEQUENCE['WithVoxelBody'], rv))]
+        missing = [f for _, f in parts if f not in self._voxel_normals]
+        if missing:
+            raise GenerationError(f'{name}: no normals facts for {missing} (run tools/ra2-voxel-normals.py)')
+        tables = {self._voxel_normals[f] for _, f in parts}
+        if len(tables) == 1:
+            return tables.pop()
+        body = next((f for tt, f in parts if tt not in ('WithVoxelTurret', 'WithVoxelBarrel')), parts[0][1])
+        self.mixed_normals[name] = {f: self._voxel_normals[f] for _, f in parts}
+        return self._voxel_normals[body]
 
     def _actor(self, name):
         facts = self.actors[name]
@@ -1235,6 +1283,7 @@ class Generator:
                    Node('PlayerPalette', self._ea_palette(rv_ref.val('PlayerPalette', 'player'), name))]
             if rv_ref.val('Palette'):
                 vox.append(Node('Palette', self._ea_palette(rv_ref.val('Palette'), name)))
+            vox.append(Node('NormalsPalette', self._normals_table(name, ref, facts['voxel'])))
             add('RenderVoxels', vox)
             sprite = 'images' in facts
             if not sprite and facts['modern']:
@@ -1344,8 +1393,13 @@ class Generator:
             turrets = {t.val('Turret', 'primary'): t for _, t in traits(actor, 'Turreted')}
             uses = [(key, t) for kind in ('WithVoxelTurret', 'WithVoxelBarrel', 'Armament') for key, t in traits(actor, kind)
                     if ORIGINAL_ONLY.search(t.val('RequiresCondition') or '')]
+            armaments = {a.val('Name', key.split('@')[1] if '@' in key else 'primary'): a for key, a in traits(actor, 'Armament')}
             for key, t in uses:
                 turret = t.val('Turret', 'primary')
+                if trait_type(key) == 'WithVoxelBarrel':
+                    # A barrel sits on its armament's turret.
+                    carrier = armaments.get(t.val('Armament', 'primary'))
+                    turret = carrier.val('Turret', 'primary') if carrier is not None else 'primary'
                 expected = original.get(stands_for(turret))
                 if expected is None or turret not in turrets:
                     continue
@@ -1406,6 +1460,8 @@ class Generator:
                    'aliases': {k: sorted(v) for k, v in sorted(self.aliases.items())},
                    # Original turrets moved off the stand-in's place: {actor: {turret: [stand-in place, original place]}}.
                    'movedTurrets': getattr(self, 'moved_turrets', {}),
+                   # Original models whose parts were lit with different normals tables: {actor: {file: table}}.
+                   'mixedNormals': getattr(self, 'mixed_normals', {}),
                    # Original-art vehicles, ships and aircraft given RA2's damage smoke.
                    'damageSmoke': getattr(self, 'damage_smoke', [])}
         (out / 'ea-files.json').write_text(json.dumps(summary, indent=1) + '\n', encoding='utf-8', newline='\n')
