@@ -57,7 +57,7 @@ try{
    await page.getByRole('button',{name:'Play briefing & deploy',exact:true}).click({timeout:600000});
    await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2,null,{timeout:120000});
    await page.locator('video').evaluate(async v=>{v.muted=true;v.currentTime=v.duration-0.2;await v.play();});
-  }else if(def.id==='hodeidah-lifeline'){
+  }else if(def.id==='bab-al-mandab-passage'){
    await page.getByRole('button',{name:'Play briefing & deploy',exact:true}).click({timeout:600000});
    await page.getByRole('button',{name:'Skip introduction and deploy',exact:true}).click({timeout:600000});
   }else await start.click({timeout:600000});
@@ -98,13 +98,14 @@ try{
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('rtsai.missions.completed')??'{}')['jizan-corridor']==='normal');
  await page.screenshot({path:path.join(out,'native-progress.png')});
  await page.getByRole('button',{name:'Continue to next chapter',exact:true}).click();
- await page.getByRole('heading',{name:'Hodeidah Lifeline',exact:true}).waitFor();
+ // Hodeidah Lifeline is parked until it is rewritten (owner, 11 Dec 2026), so the next startable chapter is Bab al-Mandab.
+ await page.getByRole('heading',{name:'Bab al-Mandab Passage',exact:true}).waitFor();
  assert.match(await page.locator('button[data-chapter="jizan-corridor"]').innerText(),/Completed/);
- await page.getByRole('button',{name:'Start mission',exact:true}).click({timeout:120000});await playing('hodeidah-lifeline');
+ await page.getByRole('button',{name:'Start mission',exact:true}).click({timeout:120000});await playing('bab-al-mandab-passage');
  await page.evaluate(()=>window.game.quit());await setup();
  await page.reload();await setup();
- await page.getByRole('heading',{name:'Hodeidah Lifeline',exact:true}).waitFor();
- assert.equal(await page.locator('button[data-chapter="hodeidah-lifeline"]').getAttribute('aria-pressed'),'true');
+ await page.getByRole('heading',{name:'Bab al-Mandab Passage',exact:true}).waitFor();
+ assert.equal(await page.locator('button[data-chapter="bab-al-mandab-passage"]').getAttribute('aria-pressed'),'true');
  assert.match(await page.locator('button[data-chapter="jizan-corridor"]').innerText(),/Completed/);
  assert.equal(errors.length,0,JSON.stringify(errors));
  const report={passed:true,url:base,checkedAt:new Date().toISOString(),films,launches,adviser,videoFailureFallback:!progressOnly,launchAfterFilm:!progressOnly,skipFilm:!progressOnly,nativeProgressFixture:{objective:'survive three seconds (failure case: one-second deadline)',outcomes:['Lost','Won'],lossDoesNotComplete:true,storage:true,nextChapter:true,nextMissionLaunched:true,reload:true,fullCampaignPlaythrough:false},errors};

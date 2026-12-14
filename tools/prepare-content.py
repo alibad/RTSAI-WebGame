@@ -163,7 +163,9 @@ CAMPAIGNS = [
                      objective('Escort at least two relief trucks to the port.','escort',entry='ConvoyEntry',
                                route=['ConvoyRally','CorridorOne','CorridorTwo','CorridorThree','PortGate','ConvoyExit'],requires=[0,1],count=2),
                      objective('Keep the port depot and desalination plant intact.','protect',['PortDepot','Desalination'],secondary=True)]),
-    dict(id='hodeidah-lifeline',source='red-sea-2026/hodeidah-lifeline',faction='yemen',campaign='Red Sea',
+    # Parked by the owner on 11 Dec 2026 until it is rewritten: its map is still built (the terrain of Lights in the
+    # Water), but the operation is not listed, so the campaign shows it as a locked chapter (campaign-story "coming").
+    dict(id='hodeidah-lifeline',source='red-sea-2026/hodeidah-lifeline',faction='yemen',campaign='Red Sea',parked=True,
          title='Hodeidah Lifeline',enemy='Saudi Arabia',protect=['YemenConyard'],
          objectives=[objective('Deliver relief supplies inland.','escort',entry='PortEntry',
                                route=['PortRally','ReliefOne','ReliefTwo','ReliefThree','DistributionGate','ReliefExit'],count=2),
@@ -289,6 +291,7 @@ def missions():
             for ref in refs:
                 if ref not in named: raise ValueError(f"{mission['id']}: unknown objective actor {ref}")
         mission['protect']=[name for name in mission['protect'] if name in named]
+        if mission.pop('parked',False): continue
         catalog.append(mission)
         scenario=dict(map=mission['id'],mission=mission['id'],seed=2026,players=[dict(slot=mission['slot'],faction=mission['faction'],color='2A6FDB')],options={'startingcash':'10000','difficulty':'normal','fog':'True','explored':'False'})
         (SCENARIOS/('mission-'+mission['id']+'.json')).write_text(json.dumps(scenario,indent=2)+'\n')
