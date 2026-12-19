@@ -21,7 +21,8 @@ import { fileURLToPath } from "node:url";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const config = JSON.parse(fs.readFileSync(path.join(repo, "tools", "quality-gate.json"), "utf8"));
-const releaseConfig = JSON.parse(fs.readFileSync(path.join(repo, "tools", "release-play.json"), "utf8"));
+import { releaseConfig as loadReleaseConfig } from "./release-config.mjs";
+const releaseConfig = loadReleaseConfig(repo);
 const work = path.resolve(releaseConfig.work);
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
@@ -216,7 +217,7 @@ for (const name of ["unit", "browser"]) {
 md.push("", `Logs and screenshots: ${dir}`, "");
 fs.writeFileSync(path.join(dir, "GATE.md"), md.join("\n"));
 // Kept results live in D:/Generated/<project>/<topic>-<date>/ (owner, 3 Nov 2026), not hq/games/artifacts.
-const artifacts = path.join("D:/Generated/RTSAI", `quality-gate-${id.slice(0, 10).replace(/-/g, "")}`);
+const artifacts = path.join(process.platform === "win32" ? "D:/Generated/RTSAI" : work, `quality-gate-${id.slice(0, 10).replace(/-/g, "")}`);
 try { fs.mkdirSync(artifacts, { recursive: true }); fs.copyFileSync(path.join(dir, "GATE.md"), path.join(artifacts, `${id}.md`)); } catch { /* the copy is optional */ }
 say(`\n${receipt.passed ? "GATE PASSED" : "GATE FAILED"}: ${path.join(dir, "GATE.md")}`);
 process.exit(receipt.passed ? 0 : 1);

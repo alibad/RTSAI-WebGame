@@ -30,7 +30,8 @@ import { createSaveVersionCatalog, refreshSaveClients } from './save-version-cat
 import { publishedSiteInput, verifySiteInput } from './release-site-input.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const config = JSON.parse(fs.readFileSync(path.join(repo, "tools", "release-play.json"), "utf8"));
+import { releaseConfig as loadReleaseConfig } from "./release-config.mjs";
+const config = loadReleaseConfig(repo);
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 const all = (k) => argv.flatMap((a, i) => (a === `--${k}` ? [argv[i + 1]] : []));
@@ -106,7 +107,7 @@ let vercelToken;
 async function vercel(p, init = {}) {
   if (!vercelToken) {
     execSync("vercel whoami", { stdio: "ignore" }); // refreshes the CLI's login token
-    const dir = process.env.APPDATA ? path.join(process.env.APPDATA, "xdg.data") : path.join(os.homedir(), ".local", "share");
+    const dir = process.platform === "darwin" ? path.join(os.homedir(), "Library", "Application Support") : process.env.APPDATA ? path.join(process.env.APPDATA, "xdg.data") : path.join(os.homedir(), ".local", "share");
     vercelToken = JSON.parse(fs.readFileSync(path.join(dir, "com.vercel.cli", "auth.json"), "utf8")).token;
   }
   const r = await fetch(`https://api.vercel.com${p}${p.includes("?") ? "&" : "?"}slug=${config.vercel.team}`,
@@ -792,7 +793,13 @@ async function prepare() {
     const previousResponse = await fetch(`${config.vercel.public}save-versions.json`, { cache: 'no-store' });
     if (!previousResponse.ok && previousResponse.status !== 404) refuse(`the existing saved-game catalog could not be read (${previousResponse.status})`);
     const previousCatalog = previousResponse.ok ? await previousResponse.json() : null;
-    const archiveHost = savedGameArchiveHost(cdn);
+    // With unchanged roots, keep their immutable deployment. The catalog builder below
+    // re-fetches and hashes both packs and runtimes, even on machines without Wrangler.
+    const priorHost = p.build.saveArchive?.assetHost;
+    const reuse = !Object.keys(newRoots).length && /^https:\/\/[a-f0-9]{8}\.rtsai-play-cdn\.pages\.dev\/$/.test(priorHost)
+      && profiles.every(profile => previousCatalog?.versions?.some(v => v.assetHost === priorHost
+        && v.rtRoot === roots.rtRoot && v.dataRoot === roots.dataRoot && v.identity.startsWith(profile + ':aot:')));
+    const archiveHost = reuse ? priorHost : savedGameArchiveHost(cdn);
     const clientRoot = `saved-clients/${p.src.head.slice(0, 12)}/`;
     const archives = [...(config.saveArchiveSeeds ?? []), ...(dry && Object.keys(local).length ? [] : [{ ...roots, assetHost: archiveHost, profiles }])]
       .map(archive => ({ ...archive, clientRoot }));

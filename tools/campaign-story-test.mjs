@@ -1,7 +1,7 @@
 // Campaign UI and media acceptance. Synthetic outcome states test UI only, not mission victory logic.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
+import { browserExecutable, browserArgs } from './browser-launch.mjs';
 import { chromium } from '../web/node_modules/playwright-core/index.mjs';
 const url = process.env.CAMPAIGN_TEST_URL ?? 'http://127.0.0.1:3489/?mode=missions&profile=public';
 const story = JSON.parse(fs.readFileSync(process.env.CAMPAIGN_STORY_JSON ?? '../RTSAI-Mod/resources/campaign-story.json','utf8'));
@@ -14,7 +14,7 @@ assert.deepEqual([...new Set(order)].sort(), Object.keys(story.chapters).sort())
 const launchable = id => story.chapters[id].status !== 'coming' && missions.some(m=>m.id===id);
 assert.equal(order.filter(launchable).length, missions.length);
 const out='artifacts/campaign-story';fs.mkdirSync(out,{recursive:true});
-const browser=await chromium.launch({executablePath:path.join(process.env.LOCALAPPDATA,'ms-playwright/chromium-1228/chrome-win64/chrome.exe'),headless:true,args:['--use-angle=d3d11','--ignore-gpu-blocklist']});
+const browser=await chromium.launch({executablePath:browserExecutable(),headless:true,args:browserArgs()});
 const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];const media=[];
 page.on('pageerror',e=>errors.push(String(e)));
 // The briefings index the page reads (campaign/index.json under its campaign base, if it has one): the epilogue's card

@@ -54,3 +54,17 @@ Firebase emulators and the website and are run by hand when multiplayer or saved
   of the game locally.
 - Running the whole gate on every commit is too slow; run `--only typecheck,unit` while working and the whole gate
   before a release or at the end of a day's work.
+
+### Running on macOS
+
+Run the same commands from the canonical WebGame checkout, with the other three
+source checkouts in sibling folders. The tool verifies that OpenRA's fork (or
+origin when fork is absent) is alibad/OpenRA. Use one consistent release
+directory for status, gate, prepare and promote. It defaults to
+`artifacts/play-release` and can be set with `RTSAI_RELEASE_WORK`. Put the public
+Firebase client configuration in `firebase.env` there, as in DEPLOY-PUBLIC.md.
+Use Vercel CLI login, installed Chrome and the Firefox and WebKit versions
+matching web's playwright-core. Page-only releases can reuse the immutable
+deployment from the live build when the current save catalog agrees for every
+profile. Pack and simulator hashes are still calculated from the archive.
+New roots still require the complete CDN folder and Wrangler credentials.
