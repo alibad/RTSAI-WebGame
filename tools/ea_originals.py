@@ -29,6 +29,9 @@ import effect_anchors
 
 COUNTRIES = ('america', 'germany', 'england', 'france', 'korea', 'cuba', 'libya', 'iraq', 'russia')
 MODERN = ('china', 'iran', 'turkey', 'saudi', 'israel', 'yemen', 'lebanon')
+# The desktop manifest includes six additional World.Faction internal names.
+NATIVE_MODERN = MODERN + ('orchid', 'usa', 'poland', 'rusfed', 'ukr', 'directorate')
+NATIVE_SHARED_HUSKS = {'aswhusk': 'asw', 'orcahusk': 'falc', 'shadhusk': 'shad'}
 # Original isometric foundations replace the kit geometry when original-country content is enabled.
 RESTORED_FOUNDATIONS = ('napowr', 'nahand', 'nadept', 'natech', 'nanrct')
 RESTORED_PRODUCTION = ('gaorep', 'gagap', 'gaspysat', 'gaweat', 'napsis', 'naclon', 'namisl')
@@ -407,6 +410,17 @@ def reachable(rules, faction):
     provide(world)
     # Faction-determined prerequisites (Player/World): a buildable that excludes one of them (!x) is never available.
     static = set(provided)
+
+    def available(prerequisites, *, buildable=False):
+        # Hidden (~) requirements still apply. Only a permanent prerequisite rules out an actor
+        # via !x: a temporary one can be absent at another point in the match.
+        prereqs = [p.replace('~', '').lower() for p in prerequisites]
+        required = [p for p in prereqs if not p.startswith('!')]
+        if buildable and not required:
+            return False  # as before, do not seed the build tree with ungated actors
+        return (not any(p[1:] in static for p in prereqs if p.startswith('!'))
+                and all(p in provided for p in required))
+
     # Infiltration proxies (a spy entering an enemy building) can be earned by any side.
     for a in actors.values():
         for t in a.children:
@@ -415,10 +429,16 @@ def reachable(rules, faction):
     changed = True
     while changed:
         changed = False
-        for a in list(owned):
+        # A support power may require a different owned actor. Gather all providers before
+        # checking powers so actor iteration order cannot affect the fixed point.
+        for a in owned:
             provide(actors[a])
+        for a in list(owned):
             for key, t in [(n.key, n) for n in actors[a].children]:
-                fields = SPAWN_FIELDS.get(trait_type(key), ())
+                kind = trait_type(key)
+                fields = SPAWN_FIELDS.get(kind, ())
+                if fields and kind.endswith('Power') and not available(split_list(t.val('Prerequisites'))):
+                    continue
                 for f in fields:
                     for name in split_list(t.val(f)):
                         name = name.lower()
@@ -428,11 +448,7 @@ def reachable(rules, faction):
         for name, a in actors.items():
             if name in owned or a.get('Buildable') is None:
                 continue
-            prereqs = [p.lstrip('~').lower() for p in prerequisites_of(a)]
-            required = [p for p in prereqs if not p.startswith('!')]
-            if not required or any(p[1:] in static for p in prereqs if p.startswith('!')):
-                continue
-            if all(p in provided for p in required):
+            if available(prerequisites_of(a), buildable=True):
                 owned.add(name)
                 changed = True
     return owned
@@ -712,6 +728,7 @@ class Generator:
         if target not in ('web', 'native-render-only'):
             raise ValueError(f'unsupported original-art target: {target}')
         self.native_render_only = target == 'native-render-only'
+        self.modern = NATIVE_MODERN if self.native_render_only else MODERN
         self.mod_root = Path(mod_root)
         self.content = Path(content)
         self.files = ModFiles(self.mod_root, self.content)
@@ -764,7 +781,7 @@ class Generator:
 
     def _owners(self):
         owners = {}
-        for f in COUNTRIES + MODERN:
+        for f in COUNTRIES + self.modern:
             for a in reachable(self.cur, f):
                 owners.setdefault(a, set()).add(f)
         for missile, launcher in (('v3rocket', 'v3'), ('dmisl', 'dred')):
@@ -907,6 +924,7 @@ class Generator:
 
     def plan(self):
         self.actors = {}       # actor -> facts
+        self.preserved_husks = {}
         self.images = {}       # reference image -> names the EA twin must provide
         self.facings = {}      # reference image -> {stand-in sequence name: facings} (more than one facing only)
         self.models = set()    # reference voxel images used
@@ -941,6 +959,13 @@ class Generator:
                 if cur.get('RenderVoxels') is None:
                     raise GenerationError(f'{name}: the current game removed RenderVoxels')
                 rv = voxel_image(ref)
+                # RenderVoxels has one global Image. Keep the native wreck when a modern
+                # owner also flies this aircraft. The live aircraft is planned separately.
+                if (self.native_render_only and facts['modern'] and 'images' not in facts
+                        and NATIVE_SHARED_HUSKS.get(name) == rv == voxel_image(cur)
+                        and cur.get('FallsToEarth') is not None):
+                    self.preserved_husks[name] = rv
+                    continue
                 if rv not in self.refmodels:
                     raise GenerationError(f'{name}: reference voxel image {rv} has no model sequences')
                 facts['voxel'] = rv
@@ -1277,7 +1302,7 @@ class Generator:
                 condition(t.key, both('!' + CONDITION, t.val('RequiresCondition')))
             # Which factions field the actor (skirmish reachability and mission placements): the browser groups sprite
             # sheets by the factions whose images use them (PackGroups.cs), so a match fetches its own side's art only.
-            owners = [f for f in COUNTRIES + MODERN if f in self.owners.get(name, set())]
+            owners = [f for f in COUNTRIES + self.modern if f in self.owners.get(name, set())]
             add('SpriteGroupFactions@ea', [Node('Factions', ', '.join(owners))])
             ints = [Node('Factions', ', '.join(countries))]
             if player:
@@ -1427,11 +1452,16 @@ class Generator:
         for faction in COUNTRIES:
             expected = set(reachable(self.ref, faction))
             actual = set(reachable(self.cur, faction))
-            original = sorted(n for n in actual if n in self.ref and self._original_art(n))
+            original = sorted(n for n in actual if n not in self.preserved_husks and n in self.ref and self._original_art(n))
             countries[faction] = {'actors': sorted(actual), 'originalArtActors': original,
                                   'missing': sorted(expected - actual), 'extensions': sorted(actual - expected),
                                   'replacements': sorted(set(original) - self.actors.keys())}
+            if self.native_render_only:
+                countries[faction]['preservedNativeHusks'] = sorted(actual & self.preserved_husks.keys())
         effective = {k.lower(): v for k, v in merge([list(self.cur.values()), self.rules_nodes]).items()}
+        for name, image in self.preserved_husks.items():
+            if voxel_image(effective[name]) != image:
+                raise GenerationError(f'{name}: shared native wreck must keep model {image}')
         foundations = {}
         for name in RESTORED_FOUNDATIONS:
             building = self.ref[name].get('Building')

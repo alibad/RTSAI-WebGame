@@ -78,6 +78,56 @@ class MiniYaml(unittest.TestCase):
             self.merged('unit:\n\t-Nothing:\n')
 
 
+class SupportPowerReachability(unittest.TestCase):
+    def test_shared_buildings_do_not_share_faction_powers(self):
+        rules = E.merge([E.parse(
+            "World:\n\tStartingUnits:\n\t\tBaseActor: airfield\n"
+            "Player:\n\tProvidesPrerequisite@poland:\n\t\tFactions: poland\n\t\tPrerequisite: faction.poland\n"
+            "airfield:\n\tAirstrikePower@radio:\n\t\tPrerequisites: faction.poland\n\t\tUnitType: jet\n"
+            "\tSpawnActorPower@other:\n\t\tPrerequisites: ~!faction.poland\n\t\tActor: scout\n"
+            "\tParatroopersPower:\n\t\tUnitType: plane\n\t\tDropItems: soldier\n"
+            "jet:\n\tSpawnActorOnDeath:\n\t\tActor: husk\nhusk:\nscout:\nplane:\nsoldier:\n")])
+        shared = {'airfield', 'plane', 'soldier'}
+        self.assertIn('poland', E.NATIVE_MODERN)
+        self.assertEqual(E.reachable(rules, 'poland'), shared | {'jet', 'husk'})
+        for faction in E.COUNTRIES:
+            self.assertEqual(E.reachable(rules, faction), shared | {'scout'}, faction)
+
+    def test_power_becomes_available_after_its_provider_is_built(self):
+        rules = E.merge([E.parse(
+            "World:\n\tStartingUnits:\n\t\tBaseActor: base\nPlayer:\n"
+            "base:\n\tProduceActorPower:\n\t\tPrerequisites: base, ~radar\n\t\tActors: drone\n"
+            "\tSpawnActorPower:\n\t\tPrerequisites: base, absent\n\t\tActor: unavailable\n"
+            "tower:\n\tBuildable:\n\t\tPrerequisites: base\n"
+            "\tProvidesPrerequisite:\n\t\tPrerequisite: radar\ndrone:\nunavailable:\n")])
+        self.assertEqual(E.reachable(rules, 'america'), {'base', 'tower', 'drone'})
+
+    def test_only_shared_native_crash_models_are_preserved(self):
+        g = E.Generator.__new__(E.Generator)
+        g.native_render_only = True
+        g.cur = {}
+        g.owners = {}
+        g.refmodels = {}
+        models = {'aswhusk': 'asw', 'orcahusk': 'falc', 'shadhusk': 'shad'}
+        for actor, image in models.items():
+            g.cur[actor] = E.parse(f"{actor}:\n\tFallsToEarth:\n\tRenderVoxels:\n\t\tImage: {image}\n")[0]
+            g.owners[actor] = {'america', 'poland'}
+            g.refmodels[image] = E.Node(image)
+        g.ref = g.cur
+        g.skirmish = g.owners
+        g.plan()
+        self.assertEqual(g.preserved_husks, models)
+        self.assertFalse(g.actors)
+        for actor, image in models.items():
+            self.assertEqual(E.voxel_image(g.cur[actor]), image)
+        # Neither an unshared crash nor a live aircraft qualifies for this exception.
+        g.owners['aswhusk'] = {'america'}
+        g.cur['shadhusk'].children.pop(0)
+        g.plan()
+        self.assertEqual(g.preserved_husks, {'orcahusk': 'falc'})
+        self.assertEqual(set(g.actors), {'aswhusk', 'shadhusk'})
+
+
 class Manifest(unittest.TestCase):
     def test_web_content_goes_before_the_mods_country_files(self):
         text = 'Rules:\n\tra2|a.yaml\n\n\tra2|campaigns/countries.yaml\n\nSequences:\n\tra2|s.yaml\n\n\tra2|campaigns/country-sequences.yaml\n\nModelSequences:\n\tra2|v.yaml\n\nCursors:\n'
