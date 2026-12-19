@@ -99,10 +99,15 @@ try {
   await page.evaluate(()=>{const s=window.store.getState();s.set({ui:{...s.ui,win:'Won'}});});
   await page.getByRole('heading',{name:'Operation complete'}).waitFor();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('rtsai.missions.completed')??'{}')['jizan-corridor']==='normal');
+  // Story order includes parked chapters. Verify the next playable operation and its saved selection.
+  const nextId=order.slice(order.indexOf('jizan-corridor')+1).find(launchable);
+  const nextMission=missions.find(m=>m.id===nextId);
+  assert.ok(nextMission,'Jizan must have a playable follow-up');
   await page.getByRole('button',{name:'Continue to next chapter'}).click();
-  await page.getByRole('heading',{name:'Hodeidah Lifeline',exact:true}).waitFor();
+  await page.getByRole('heading',{name:nextMission.title,exact:true}).waitFor();
   await page.reload();
-  await page.getByRole('heading',{name:'Hodeidah Lifeline',exact:true}).waitFor({timeout:600000});
+  await page.getByRole('heading',{name:nextMission.title,exact:true}).waitFor({timeout:600000});
+  assert.equal(await page.locator(`button[data-chapter="${nextId}"]`).getAttribute('aria-pressed'),'true');
   assert.equal(await page.getByRole('button',{name:/Jizan Corridor/}).getAttribute('aria-pressed'),'false');
   assert.equal(errors.length,0,JSON.stringify(errors));
   fs.writeFileSync(`${out}/acceptance.json`,JSON.stringify({passed:true,media,unfilmed,epilogueCard:epilogueListed,sequelCard:!!story.sequel,realMissionLaunch:'jizan-corridor',launchAfterVideo:true,syntheticOutcomeUi:['loss-does-not-complete','victory-saves','next-chapter','reload-persists'],videoFailureFallback:true,errors},null,2));
