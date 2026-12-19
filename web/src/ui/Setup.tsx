@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Bot, Brain, Check, ChevronDown, Dices, Map as MapIcon, Plus, SlidersHorizontal, Swords, Users, X } from "lucide-react";
 import { MODERN_NATIONS as MODERN, PLAYER_COLORS as COLORS, SIDE_NAME, nationGroup } from "../sides";
+import { RULES, RuleSwitches } from "./RuleSwitches";
 import { MapStrip, orderMaps, mapCollection } from "./MapStrip";
 import type { Game } from "../game";
 import { useStore } from "../store";
@@ -13,22 +14,11 @@ import { OptionSelect, SearchSelect, type Option } from "../components/ui/fields
 import { EA_NOTICE } from "../legal";
 import { Flag, factionIdentity } from "./Flag";
 import { GameButton } from "./kit/game";
-import { Brackets, ScreenBackdrop, Toggle } from "./screen-parts";
+import { Brackets, ScreenBackdrop } from "./screen-parts";
 
 // The options most players change; the rest stay one click away.
 const KEY_OPTIONS = ["startingcash", "startingunits", "fog", "explored", "crates", "techlevel"];
 const PLAYER_OPTIONS = new Set([...KEY_OPTIONS, "timelimit", "shortgame", "gamespeed", "factundeploy"]);
-const RULES: Record<string, { name: string; help: string }> = {
-  startingcash: { name: "Starting credits", help: "Money each player starts with." },
-  startingunits: { name: "Starting forces", help: "Units supplied at the start of the match." },
-  techlevel: { name: "Available technology", help: "Limits which units and buildings you can produce." },
-  explored: { name: "Reveal terrain at start", help: "See the map layout without scouting first." },
-  fog: { name: "Fog of war", help: "Hide enemies outside your units’ sight." },
-  crates: { name: "Supply crates", help: "Random pickups appear on the battlefield." },
-  shortgame: { name: "Base destruction victory", help: "Win without hunting down every remaining enemy unit." },
-  factundeploy: { name: "Pack up construction yards", help: "Turn your construction yard back into a mobile construction vehicle." },
-};
-
 /** A few of each modern nation's own units (their roster files, modern-factions/<nation>*.yaml), as their portraits. */
 const SIGNATURE: Record<string, string[]> = {
   saudi: ["r2m1a2s", "r2ah64sa", "r2f15sa", "r2sang"],
@@ -208,11 +198,7 @@ export function Setup({ game, utilities }: { game: Game; utilities: ReactNode })
                 </label>
               ))}
             </div>
-            <div className="sk-rule-switches">
-              {shown.filter(isSwitch).map((o) => (
-                <Toggle key={o.id} label={<>{RULES[o.id]?.name ?? o.name}{RULES[o.id] && <small className="sk-rule-help">{RULES[o.id].help}</small>}</>} checked={(options[o.id] ?? o.default) === "True"} onChange={(on) => setOptions({ ...options, [o.id]: on ? "True" : "False" })} />
-              ))}
-            </div>
+            <RuleSwitches choices={shown.filter(isSwitch)} options={options} setOptions={setOptions} />
           </div>}
         </section>
 
