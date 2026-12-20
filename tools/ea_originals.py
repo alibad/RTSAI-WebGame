@@ -1377,8 +1377,8 @@ class Generator:
                         for p in (t.get(group).children if t.get(group) is not None else []):
                             if p.value not in palettes:
                                 raise GenerationError(f'{node.key}: palette {p.value} does not resolve')
-                if t.key == 'WithIdleOverlay@' + DAMAGE_SMOKE:
-                    continue  # a project picture with its own project palette, which the original art never swaps (damage_smoke)
+                if t.key == 'WithIdleOverlay@' + DAMAGE_SMOKE or t.key == 'WithIdleOverlay@' + DAMAGE_SMOKE + '-fire':
+                    continue  # project pictures (smoke, the Typhoon's fire) with their own project palette (damage_smoke)
                 for f in ('DeathSequencePalette', 'CrushedSequencePalette', 'PlayerPalette', 'IconPalette', 'Palette'):
                     v = t.val(f)
                     if v and t.key.startswith(('WithDeathAnimation@ea-', 'RenderVoxels', 'Buildable', 'WithIdleOverlay')) and v not in palettes:
