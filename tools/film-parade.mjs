@@ -622,7 +622,11 @@ async function unitTake(faction, country, enemy, row, takeDir, heard) {
     for (const a of posNow) {
       // Infantry fall to machine guns; anything flying or armoured to heavy tanks; ships to destroyers.
       const killer = a.kind === "aircraft" ? killers.vehicles : a.kind === "infantry" ? killers.infantry : killers[row];
-      await gm.command({ cmd: "spawn", type: killer, player: 1, x: Math.round(a.sx + (water ? 0 : 30)), y: Math.round(a.sy + a.zpx + (water ? 120 : 75)), level: 3, count: water ? 2 : 1 });
+      // A pair of destroyers stands side by side: spawned on one point, two identical hulls share one depth and
+      // speckle through each other (14 Dec 2026: read as "ships clipped by the terrain" in the Saudi parade). Both go
+      // left of the target and below it: on its right the pair ran up the beach at the edge of the lake.
+      for (const dx of water ? [-150, -50] : [30])
+        await gm.command({ cmd: "spawn", type: killer, player: 1, x: Math.round(a.sx + dx), y: Math.round(a.sy + a.zpx + (water ? 120 : 75)), level: 3 });
       // At sea a submarine joins each pair of destroyers: torpedoes sink a hull the guns only dent.
       if (water && a.kind !== "building") await gm.command({ cmd: "spawn", type: "sub", player: 1, x: Math.round(a.sx - 90), y: Math.round(a.sy + 60), level: 3 });
     }
