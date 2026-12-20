@@ -203,6 +203,7 @@ static class Bundle
 				Add("mods/rtsai-topdown/mod.yaml", Encoding.UTF8.GetBytes(WebModYaml(File.ReadAllText(Path.Combine(primaryDir, "mod.yaml")), Directory.Exists(content), true, soundFallbacks: soundFallbacks)));
 			}
 			Add("mods/rtsai/web/web-rules.yaml", Encoding.UTF8.GetBytes(WebRules));
+			Add("mods/rtsai/web/web-weapons.yaml", Encoding.UTF8.GetBytes(WebWeapons));
 			Add("mods/rtsai/web/web-names.ftl", Encoding.UTF8.GetBytes(WebNames(modDir)));
 
 			var blank = Path.Combine(primaryDir, "maps", classic ? "blank" : "blank-shellmap");
@@ -435,6 +436,9 @@ static class Bundle
 		var rules = yaml.IndexOf("\nRules:\n", StringComparison.Ordinal);
 		var end = yaml.IndexOf("\n\n", rules + 1, StringComparison.Ordinal);
 		yaml = yaml.Insert(end + 1, "\tra2|web/web-rules.yaml\n");
+		// The modern Prism weapons' light (drawing only; see WebWeapons). The top-down mod has no Prism.
+		if (!classic)
+			yaml = AppendToSection(yaml, "Weapons", "ra2|web/web-weapons.yaml");
 		if (expansion && classic)
 		{
 			var folders = yaml.IndexOf("\nMapFolders:\n", StringComparison.Ordinal);
@@ -536,6 +540,22 @@ static class Bundle
 		"\tModularBot@webidle:\n" +
 		"\t\tName: web-idle\n" +
 		"\t\tType: webidle\n";
+
+	/// <summary>
+	/// The mod's own Prism weapons (the modern allied factions' Prism Tower and Prism Tank) drawn as RA2's glowing
+	/// house-colour laser, as the original countries' twins already are, instead of LaserZap's faint 2 px line. Only the
+	/// projectile's type changes: its LaserZap fields stay, and OpenRA.WebSim's HouseLaserZap simulates them as LaserZap.
+	/// </summary>
+	internal const string WebWeapons =
+		"# Web build overlay (RTSAI-WebGame): the modern Prism beams' light. Drawing only; the battle is unchanged.\n" +
+		"PrismShot:\n" +
+		"\tProjectile: HouseLaserZap\n" +
+		"\t\tStyle: Tower\n" +
+		"\t\tDuration: 15\n" + // RA2's LaserDuration (the port's 10 leaves 7 lit ticks)
+		"\n" +
+		"Comet:\n" +
+		"\tProjectile: HouseLaserZap\n" +
+		"\t\tStyle: Tank\n";
 
 	/// <summary>Two-seat arena on the flat blank map: no starting units or crates, units come from the scenario.</summary>
 	static string FourSeatArenaYaml(bool classic)

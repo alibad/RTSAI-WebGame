@@ -163,7 +163,10 @@ export function analyze(raw, look, baseline = { accepted: {} }) {
     const t0 = p.trials[0];
     const kind = t0.shooterKind ?? "unit";
     const m = p.trials.map((t) => ({ t, m: measureTrial(t, facts) }));
-    const fired = p.trials.some((t) => t.fires.some((f) => f.weapon === p.weapon));
+    // A shot is seen as the armament's burst counter or reload moving; a 1-tick reload (the Prism Tower's PrismShot,
+    // fired by AttackTesla's charges) reloads within the tick, so the weapon's own projectile counts as a shot too.
+    const fired = p.trials.some((t) => t.fires.some((f) => f.weapon === p.weapon)
+      || t.tracks.some((k) => (k.kind ?? k.Kind) === "projectile" && (k.weapon ?? k.Weapon) === p.weapon));
     const special = !fired && (facts.projectile === "OriginalRa2Action" || !facts.projectile || /charge|warhead|jump|grab|targeting|patriot|skyshield|aasite/i.test(p.weapon));
     const checks = [];
     const add = (id, pass, value, cause, note) => checks.push({ id, pass, value, cause, note });

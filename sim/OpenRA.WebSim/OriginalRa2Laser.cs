@@ -5,11 +5,33 @@ using OpenRA;
 using OpenRA.GameRules;
 using OpenRA.Graphics;
 using OpenRA.Mods.Common;
+using OpenRA.Mods.Common.Projectiles;
 using OpenRA.Primitives;
 using OpenRA.Traits;
 
 namespace OpenRA.WebSim
 {
+	/// <summary>
+	/// The modern factions' Prism Tower and Prism Tank (the mod's PrismShot and Comet, which the new allied factions
+	/// build) drawn as the original countries' RA2 laser instead of LaserZap's flat 2 px line, which barely shows on
+	/// grass in red or blue (weapon fidelity, 20 Dec 2026: peak contrast 0.012). Every LaserZap field still loads, and
+	/// the simulation is LaserZap's with those fields' defaults (tracked target, one impact on the first tick, no
+	/// inaccuracy, not blockable), so only the drawing changes. Web only: the bundle's web-weapons.yaml names it.
+	/// </summary>
+	public sealed class HouseLaserZapInfo : LaserZapInfo, IProjectileInfo
+	{
+		[Desc("How the light looks: Tank (the Prism Tank's beam) or Tower (the Prism Tower's wider one).")]
+		public readonly OriginalRa2Laser.Style Style = OriginalRa2Laser.Style.Tank;
+
+		IProjectile IProjectileInfo.Create(ProjectileArgs args)
+		{
+			// Fields the light cannot honour would change the battle, so they keep LaserZap's own projectile.
+			if (!TrackTarget || DamageDuration != 1 || Inaccuracy.Length > 0 || Blockable)
+				return Create(args);
+			return new OriginalRa2Laser(args, Style, Duration, default, OriginalRa2ActionInfo.Lift);
+		}
+	}
+
 	/// <summary>
 	/// Red Alert 2's house-coloured laser (IsLaser, IsHouseColor, LaserDuration 15) for the Prism Tank, the Prism Tower,
 	/// the tank's split beams and the towers' support beams: a near-white core inside a wide glow of the owner's colour,
