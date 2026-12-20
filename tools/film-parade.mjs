@@ -10,7 +10,7 @@
 //
 //   node tools/film-parade.mjs --base http://127.0.0.1:3590/ --out <dir> [--factions iran,germany:tnkd+mtnk+e1] [--rows infantry,vehicles,ships,defenses,buildings]
 //        [--units tnkd,mtnk] [--map web-arena] [--crf 22] [--keep-takes] [--cold-audio [--settle 15000]]
-//        [--pack <web-bundle.pack>] [--overlay <dir>] [--note "text"] [--health 20]
+//        [--pack <web-bundle.pack>] [--overlay <dir>] [--runtime <_framework dir>] [--note "text"] [--health 20]
 // Writes <out>/<faction>.mp4 (H.264 + AAC, 1280x720, 30 fps) and <out>/<faction>.json: per unit, what was heard and
 // seen (voices on select and on orders, shots counted by the engine, distinct facings, body sequences, death).
 import fs from "node:fs";
@@ -110,6 +110,24 @@ if (overlay) {
       headers: { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" }, body: fs.readFileSync(file) });
   });
   log(`data folder overlaid from ${overlay}`);
+}
+// --runtime <dir>: the page's runtime files (rt-<id>/<profile>/aot/_framework/<file>) are answered from a local
+// dotnet publish output (wasm-aot/wwwroot/_framework, uncompressed), so an engine change can be filmed with the live
+// page and data before any release.
+const runtimeDir = opt("runtime", "");
+if (runtimeDir) {
+  const types = { ".wasm": "application/wasm", ".js": "text/javascript", ".json": "application/json", ".dat": "application/octet-stream" };
+  await page.route(/\/rt-[0-9a-f]{12}\/[^/]+\/aot\/_framework\//, (route) => {
+    const name = decodeURIComponent(new URL(route.request().url()).pathname.replace(/^.*\/_framework\//, ""));
+    const file = path.join(runtimeDir, ...name.split("/"));
+    if (name.includes("..") || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      log(`runtime file not in ${runtimeDir}: ${name}`);
+      return route.fallback();
+    }
+    return route.fulfill({ status: 200, contentType: types[path.extname(file)] ?? "application/octet-stream",
+      headers: { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" }, body: fs.readFileSync(file) });
+  });
+  log(`runtime answered from ${runtimeDir}`);
 }
 const cdp = await context.newCDPSession(page);
 
