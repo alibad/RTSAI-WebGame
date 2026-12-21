@@ -38,6 +38,8 @@ stand-ins plays RA2's own clip instead where RA2 has it; a synthesised death ban
 explosion of the animation it draws, and the synthesised third anti-aircraft launch is dropped beside RA2's two. The
 modern countries' units, buildings and guns therefore sound like RA2's too; their own recorded sounds stay. Voices are not
 touched here. The summary's sharedTraitSounds is empty since then.
+A classic country with its own native lines in the mod (<set>__<country>, owner 21 Dec 2026) also gets <twin>__<country>:
+the twin with those phrases in the country's language, which RTSAIVoiced picks with the faction-language setting.
 Nothing here changes the simulation: voices, voice- and sound-only conditions and weapon and trait sounds.
 """
 from __future__ import annotations
@@ -747,6 +749,7 @@ class VoiceGenerator:
         self.fallbacks = {}
         self.dropped = {}
         sets = {}       # twin name -> Node
+        self.native = {}  # <twin>__<country> -> country
         rules = []
         actor_summary = {}
         for name, spec in sorted(self.actors.items()):
@@ -767,6 +770,13 @@ class VoiceGenerator:
                     raise VoiceError(f'{name}: twin {twin} differs from an earlier one of the same name')
                 sets[twin.lower()] = E.Node(twin, None, body)
                 twins.append((twin, factions, fell_back))
+                for f in factions:
+                    native = self._native(spec, twin, body, f)
+                    if native is not None:
+                        if native.key.lower() in sets and E.dump([sets[native.key.lower()]]) != E.dump([native]):
+                            raise VoiceError(f'{name}: native set {native.key} differs from an earlier one of the same name')
+                        sets[native.key.lower()] = native
+                        self.native.setdefault(native.key, f)
             if spec['every']:
                 if len(twins) != 1:
                     raise VoiceError(f'{name}: an every-faction voice resolves differently per faction')
@@ -866,6 +876,7 @@ class VoiceGenerator:
         self.rules_nodes = rules
         self.weapon_nodes = weapons
         self.summary = {'schema': 1, 'countries': list(E.COUNTRIES), 'everyFaction': list(EVERY_FACTION_ACTORS),
+                        'nativeVoices': dict(sorted(self.native.items())),
                         'clips': sorted(self.used), 'absent': sorted(absent & set(self.clips)), 'actors': actor_summary,
                         'weapons': weapon_summary, 'skipped': dict(sorted(self.skipped.items())),
                         'deaths': death_summary, 'deathWeapons': {w.key: next(s['weapon'] for d in death_summary.values() for s in d
@@ -879,6 +890,30 @@ class VoiceGenerator:
         self._validate()
         self._validate_trait_sounds(death_summary)
         return self
+
+    def _native(self, spec, twin, body, faction):
+        """A classic country's native lines (RTSAI-Mod <set>__<country>, e.g. GIVoice__germany, 21 Dec 2026): the twin
+        with those phrases replaced, named <twin>__<country>. RTSAIVoiced picks it for that country's units with the
+        faction-language setting; English keeps the twin (RA2's own voice)."""
+        for name in dict.fromkeys((spec['reference'], spec['current'])):
+            node = self.cur_voices.get(f'{name}__{faction}'.lower())
+            base = self.cur_voices.get(name.lower())
+            if node is None or base is None:
+                continue
+            own, shared = VoiceSet(name + '__' + faction, node), VoiceSet(name, base)
+            changed = {k: v for k, v in own.phrases.items() if v and v != shared.phrases.get(k)}
+            if not changed:
+                continue
+            voices = next(c for c in body if c.key == 'Voices')
+            known = {c.key for c in voices.children}
+            if set(changed) - known:
+                raise VoiceError(f'{name}__{faction}: phrases {sorted(set(changed) - known)} the twin {twin} lacks')
+            if any(not x.startswith('ra2|modern-factions/audio/') for v in changed.values() for x in v):
+                raise VoiceError(f'{name}__{faction}: native clips must be the mod\'s own (ra2|modern-factions/audio/)')
+            out = E.Node('Voices', None, [E.Node(c.key, ', '.join(changed[c.key])) if c.key in changed else c.clone()
+                                          for c in voices.children])
+            return E.Node(f'{twin}__{faction}', None, [c.clone() if c.key != 'Voices' else out for c in body])
+        return None
 
     def _current_files(self, c: VoiceSet, phrases, phrase, faction):
         """The files the current voice set plays for a phrase (its own prefix/variant rules); language variants that only
