@@ -1,0 +1,148 @@
+// A loopback web server for the bundled game, behaving like the CDN the web game is served from: the build's own
+// header rules (_headers: COOP/COEP for cross-origin isolation, Content-Encoding: br for the precompressed runtime,
+// bundle and sprite sheets), byte ranges (the audio pack is read by range), and a content type per extension.
+// 127.0.0.1 is a secure context, so the page can be cross-origin isolated (SharedArrayBuffer) as on rtsai.net/play.
+import 'dart:async';
+import 'dart:io';
+
+class HeaderRule {
+  HeaderRule(this.pattern, this.headers);
+  final RegExp pattern;
+  final List<MapEntry<String, String>> headers;
+}
+
+/// Parses a Netlify/Cloudflare `_headers` file: "/pattern" lines, then indented "Key: value" lines.
+List<HeaderRule> parseHeaderRules(String text) {
+  final rules = <HeaderRule>[];
+  for (final line in text.split(RegExp(r'\r?\n'))) {
+    if (line.trim().isEmpty) continue;
+    if (!line.startsWith(' ') && !line.startsWith('\t')) {
+      final escaped = line.trim().replaceAllMapped(RegExp(r'[.+?^${}()|[\]\\]'), (m) => '\\${m[0]}').replaceAll('*', '.*');
+      rules.add(HeaderRule(RegExp('^$escaped\$'), []));
+    } else if (rules.isNotEmpty) {
+      final i = line.indexOf(':');
+      if (i > 0) rules.last.headers.add(MapEntry(line.substring(0, i).trim(), line.substring(i + 1).trim()));
+    }
+  }
+  return rules;
+}
+
+/// Every header the rules give a path, later rules overriding earlier ones for the same key.
+Map<String, String> headersFor(List<HeaderRule> rules, String path) {
+  final out = <String, String>{};
+  for (final r in rules) {
+    if (!r.pattern.hasMatch(path)) continue;
+    for (final h in r.headers) {
+      out.removeWhere((k, _) => k.toLowerCase() == h.key.toLowerCase());
+      out[h.key] = h.value;
+    }
+  }
+  return out;
+}
+
+const _mime = <String, String>{
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.txt': 'text/plain',
+};
+
+String mimeFor(String path) {
+  final dot = path.lastIndexOf('.');
+  return dot < 0 ? 'application/octet-stream' : (_mime[path.substring(dot).toLowerCase()] ?? 'application/octet-stream');
+}
+
+/// Parses a single "bytes=a-b" range against a file length; null when absent or unsatisfiable.
+(int, int)? parseRange(String? header, int length) {
+  if (header == null) return null;
+  final m = RegExp(r'^bytes=(\d*)-(\d*)$').firstMatch(header.trim());
+  if (m == null) return null;
+  final a = m[1]!, b = m[2]!;
+  int start, end;
+  if (a.isEmpty) {
+    if (b.isEmpty) return null;
+    start = length - int.parse(b);
+    end = length - 1;
+  } else {
+    start = int.parse(a);
+    end = b.isEmpty ? length - 1 : int.parse(b);
+  }
+  if (start < 0) start = 0;
+  if (end >= length) end = length - 1;
+  if (start > end || start >= length) return null;
+  return (start, end);
+}
+
+class GameServer {
+  GameServer(this.root);
+
+  /// The folder holding the built game (index.html, _headers, rt-*/, data-*/).
+  final Directory root;
+  HttpServer? _server;
+  List<HeaderRule> _rules = const [];
+  int bytesSent = 0;
+  int requests = 0;
+
+  Uri get origin => Uri.parse('http://127.0.0.1:${_server!.port}/');
+
+  Future<Uri> start({int port = 0}) async {
+    if (_server != null) return origin;
+    final headerFile = File('${root.path}/_headers');
+    _rules = headerFile.existsSync() ? parseHeaderRules(await headerFile.readAsString()) : _defaultRules;
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    _server!.autoCompress = false; // files the rules mark br are already compressed; never compress twice
+    _server!.listen(_handle);
+    return origin;
+  }
+
+  Future<void> stop() async => _server?.close(force: true);
+
+  Future<void> _handle(HttpRequest req) async {
+    final res = req.response;
+    try {
+      if (req.method != 'GET' && req.method != 'HEAD') {
+        res.statusCode = HttpStatus.methodNotAllowed;
+        return;
+      }
+      var path = Uri.decodeComponent(req.uri.path);
+      if (path.endsWith('/')) path = '${path}index.html';
+      if (path.contains('..')) {
+        res.statusCode = HttpStatus.forbidden;
+        return;
+      }
+      final file = File('${root.path}$path');
+      if (!await file.exists()) {
+        res.statusCode = HttpStatus.notFound;
+        return;
+      }
+      final length = await file.length();
+      res.headers.set(HttpHeaders.contentTypeHeader, mimeFor(path));
+      res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+      headersFor(_rules, path).forEach(res.headers.set);
+      final range = parseRange(req.headers.value(HttpHeaders.rangeHeader), length);
+      var start = 0, end = length - 1;
+      if (range != null) {
+        (start, end) = range;
+        res.statusCode = HttpStatus.partialContent;
+        res.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$length');
+      } else if (req.headers.value(HttpHeaders.rangeHeader) != null) {
+        res.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+        res.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$length');
+        return;
+      }
+      res.contentLength = length == 0 ? 0 : end - start + 1;
+      requests++;
+      if (req.method == 'HEAD' || length == 0) return;
+      bytesSent += end - start + 1;
+      await res.addStream(file.openRead(start, end + 1));
+    } catch (_) {
+      if (res.statusCode == HttpStatus.ok) res.statusCode = HttpStatus.internalServerError;
+    } finally {
+      await res.close();
+    }
+  }
+}
+
+/// Without a _headers file: only cross-origin isolation.
+final _defaultRules = parseHeaderRules('/*\n  Cross-Origin-Opener-Policy: same-origin\n'
+    '  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: same-origin\n');

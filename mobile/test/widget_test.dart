@@ -1,0 +1,83 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rtsai_mobile/benchmark.dart';
+import 'package:rtsai_mobile/game_server.dart';
+
+const headers = '''/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+/index.html
+  Cache-Control: no-cache
+/rt-abc123/*
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Encoding: br
+/data-def456/public/audio/*.wav
+  Content-Encoding: br
+  Content-Type: application/octet-stream
+''';
+
+void main() {
+  test('header rules match the CDN build', () {
+    final rules = parseHeaderRules(headers);
+    final rt = headersFor(rules, '/rt-abc123/public/aot/_framework/dotnet.native.wasm');
+    expect(rt['Content-Encoding'], 'br');
+    expect(rt['Cross-Origin-Embedder-Policy'], 'require-corp');
+    expect(headersFor(rules, '/index.html')['Cache-Control'], 'no-cache');
+    expect(headersFor(rules, '/data-def456/public/audio/x.wav')['Content-Type'], 'application/octet-stream');
+    expect(headersFor(rules, '/assets/app.js').containsKey('Content-Encoding'), isFalse);
+  });
+
+  test('byte ranges', () {
+    expect(parseRange('bytes=0-99', 1000), (0, 99));
+    expect(parseRange('bytes=900-', 1000), (900, 999));
+    expect(parseRange('bytes=-100', 1000), (900, 999));
+    expect(parseRange('bytes=2000-', 1000), isNull);
+    expect(parseRange(null, 1000), isNull);
+  });
+
+  test('serves files with isolation, brotli marks and ranges', () async {
+    final dir = await Directory.systemTemp.createTemp('game');
+    File('${dir.path}/_headers').writeAsStringSync(headers);
+    File('${dir.path}/index.html').writeAsStringSync('<!doctype html><title>t</title>');
+    Directory('${dir.path}/rt-abc123').createSync();
+    File('${dir.path}/rt-abc123/dotnet.wasm').writeAsBytesSync(List.generate(1000, (i) => i % 256));
+    final server = GameServer(dir);
+    final origin = await server.start();
+    final client = HttpClient();
+    try {
+      final index = await (await client.getUrl(origin)).close();
+      expect(index.statusCode, 200);
+      expect(index.headers.value('cross-origin-opener-policy'), 'same-origin');
+      expect(index.headers.contentType?.mimeType, 'text/html');
+      await index.drain<void>();
+
+      final req = await client.getUrl(origin.resolve('rt-abc123/dotnet.wasm'));
+      req.headers.set(HttpHeaders.rangeHeader, 'bytes=10-19');
+      req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+      final part = await req.close();
+      expect(part.statusCode, 206);
+      expect(part.headers.value('content-encoding'), 'br');
+      expect(part.headers.value('content-range'), 'bytes 10-19/1000');
+      expect(part.headers.contentType?.mimeType, 'application/wasm');
+
+      final missing = await (await client.getUrl(origin.resolve('nope.js'))).close();
+      expect(missing.statusCode, 404);
+      await missing.drain<void>();
+    } finally {
+      client.close(force: true);
+      await server.stop();
+      dir.deleteSync(recursive: true);
+    }
+  });
+
+  test('summary verdicts', () {
+    List<Map<String, dynamic>> samples(num fps, num tick, num mb) =>
+        [for (var t = 1; t <= 20; t++) {'t': t, 'fps': fps, 'simTickMs': tick, 'wasmMB': mb, 'lateTicks': 0}];
+    expect(ScenarioSummary.from({'scenario': 'a', 'samples': samples(58, 6, 330)}).verdict, 'borderline');
+    expect(ScenarioSummary.from({'scenario': 'b', 'samples': samples(60, 6, 280)}).verdict, 'good');
+    expect(ScenarioSummary.from({'scenario': 'c', 'samples': samples(15, 45, 500)}).verdict, 'too heavy');
+    expect(ScenarioSummary.from({'scenario': 'd', 'error': 'boom'}).verdict, 'failed');
+  });
+}

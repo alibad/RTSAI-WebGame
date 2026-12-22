@@ -1,0 +1,75 @@
+// Benchmark run inside the game page (the web game's own hooks: window.game, window.store), the same steps as
+// tools/release-smoke.mjs: prepare a scenario's map, start it, look at the player's units, then sample once a second.
+// The app injects it as `window.__rtsaiProbe(scenarios, seconds)`; it reports through the RtsaiProbe channel.
+(() => {
+  const post = (m) => { try { RtsaiProbe.postMessage(JSON.stringify(m)); } catch (e) { /* not in the app */ } };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (test, ms, what) => {
+    const t0 = performance.now();
+    while (!test()) {
+      if (performance.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`);
+      await sleep(100);
+    }
+  };
+  const st = () => window.store.getState();
+  window.__rtsaiProbe = async (scenarios, seconds) => {
+    const results = [];
+    try {
+      post({ type: 'status', text: 'waiting for the game to boot' });
+      await until(() => window.store && ['setup', 'error'].includes(st().phase), 600000, 'the setup screen (sign in first on the live site)');
+      if (st().phase === 'error') throw new Error(`the game failed to boot: ${st().error}`);
+      const env = {
+        crossOriginIsolated: self.crossOriginIsolated === true, sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
+        userAgent: navigator.userAgent, screen: [screen.width, screen.height, devicePixelRatio], hardwareConcurrency: navigator.hardwareConcurrency ?? null,
+        bootMs: Math.round(performance.now()),
+      };
+      post({ type: 'env', env });
+      window.__stats = null;
+      window.game.client.on('stats', (m) => { try { window.__stats = { wasmMB: m.heapBytes / 1048576, ...JSON.parse(m.json) }; } catch (e) { /* older worker */ } });
+      for (const scenario of scenarios) {
+        const name = scenario.__name;
+        const r = { scenario: name, map: scenario.map, samples: [] };
+        results.push(r);
+        try {
+          post({ type: 'status', text: `${name}: loading ${scenario.map}` });
+          const t0 = performance.now();
+          window.game.prepare(scenario.map);
+          await until(() => st().preparedMap === scenario.map || st().phase === 'error', 300000, `${scenario.map} to load`);
+          window.game.start(JSON.stringify(scenario));
+          await until(() => st().phase === 'error' || (st().phase === 'playing' && !!window.game.client.cur), 300000, `${name} to start`);
+          if (st().phase === 'error') throw new Error(st().error);
+          r.startMs = Math.round(performance.now() - t0);
+          const own = st().ui?.coach?.actors ?? [];
+          if (own.length) window.game.lookAt(own.reduce((s, a) => s + a.x, 0) / own.length, own.reduce((s, a) => s + a.y, 0) / own.length);
+          const tick0 = window.game.client.cur?.header.tick ?? 0;
+          for (let s = 1; s <= seconds; s++) {
+            await sleep(1000);
+            if (st().phase !== 'playing') throw new Error(`left the match: ${st().phase} ${st().error ?? ''}`);
+            const p = st().perf ?? {};
+            const sample = {
+              t: s, fps: p.fps, frameMs: p.frameMs, simTickMs: p.simTickMs, tps: p.tps, lateTicks: p.lateTicks,
+              wasmMB: Math.round(window.__stats?.wasmMB ?? 0), managedMB: Math.round(window.__stats?.managedMB ?? 0),
+              tick: window.game.client.cur?.header.tick ?? 0, actors: window.game.client.cur?.actors.length ?? 0,
+            };
+            r.samples.push(sample);
+            post({ type: 'sample', scenario: name, sample });
+          }
+          r.ticks = (window.game.client.cur?.header.tick ?? 0) - tick0;
+          r.textures = window.game.renderer.textures.size;
+          window.game.quit();
+          await sleep(2000);
+          r.texturesAfterQuit = window.game.renderer.textures.size;
+        } catch (e) {
+          r.error = String(e).slice(0, 400);
+          try { window.game.quit(); } catch (q) { /* already out */ }
+          await sleep(2000);
+        }
+        post({ type: 'scenario', result: r });
+      }
+      post({ type: 'done', results });
+    } catch (e) {
+      post({ type: 'failed', error: String(e).slice(0, 400), results });
+    }
+  };
+  post({ type: 'ready' });
+})();

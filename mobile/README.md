@@ -1,0 +1,56 @@
+# RTS AI phone test app
+
+Phase 0 of the mobile plan (owner's Flutter / App Store question, 21 December 2026): the web game inside a Flutter
+shell, to measure whether memory and speed hold up on a real iPhone or iPad before any store work. It is a test app,
+not the store app: nothing here is submitted to Apple.
+
+## What it does
+
+- **Play**: the game full screen in a WKWebView, landscape, with the web game's own touch controls (`web/src/touch.ts`).
+- **Run test**: plays three scenarios from `scenarios/` for a minute each (the skirmish against the normal bot, the
+  original-art battle, the 200-unit battle) with the same steps as `tools/release-smoke.mjs`, and records once a
+  second: frames drawn, engine tick time, late ticks, WASM memory, actors. Every 5 seconds it also records the phone's
+  heat (thermal state) and the app's own memory. If iOS ends the web view's process (out of memory), the run says so.
+- Results are saved as JSON under Files > On My iPhone > RTS AI > benchmarks, and **Copy results** puts them on the
+  clipboard.
+
+Three places to get the game from:
+
+| Source | What | Notes |
+|---|---|---|
+| Live site | https://rtsai.net/play/ | Sign in on the page with email and password. Google sign-in is blocked inside apps. |
+| Bundled | a build copied into the app | Offline, no sign-in, served by `lib/game_server.dart` on 127.0.0.1 with the build's own `_headers` (COOP/COEP, brotli). This is how a store app would run. |
+| URL | any address | e.g. a PC on the same Wi-Fi running `node tools/static-serve.mjs`. Not cross-origin isolated over plain http on a LAN address, so slower. |
+
+## Running it on an iPhone
+
+Needs a Mac with Xcode and Flutter (3.50 or later), an Apple ID signed in to Xcode (a free one installs on your own
+phone for 7 days; the paid Developer Program, 99 USD a year, is needed for TestFlight), and the phone connected by
+cable with Developer Mode on (Settings > Privacy & Security).
+
+```sh
+cd mobile
+flutter pub get
+open ios/Runner.xcworkspace     # Runner > Signing & Capabilities: pick your team, keep net.rtsai.rtsaiMobile or change it
+flutter run --release           # with the phone plugged in; --release matters, debug builds are much slower
+```
+
+To bundle the game (optional; the live site works without it), on the build PC:
+
+```sh
+node tools/build-public.mjs --nogate --out build/mobile-web   # the public build without the sign-in gate
+node mobile/tools/stage-game.mjs --from build/mobile-web       # copies it into mobile/game/ (ignored by Git)
+```
+
+then copy `mobile/game/` and `mobile/pubspec.yaml` to the Mac and build again. `--nogate` builds have no accounts,
+multiplayer or feedback; never deploy one.
+
+## What the numbers mean
+
+The home screen marks each scenario good, borderline or too heavy against the plan's phone budget: at least 30 frames
+a second, engine ticks under 25 ms (a tick has 40 ms), WASM memory at most 300 MB. The desktop reference
+(docs/PERFORMANCE.md) is 330 to 476 MB of WASM memory per match.
+
+The web view's content runs in a separate WebKit process whose memory iOS does not report to the app. The WASM figure
+is the engine's own heap; for the whole process, attach Xcode's Instruments or Safari's Web Inspector (the view is
+inspectable: Safari > Develop > the phone).
