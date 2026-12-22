@@ -11,12 +11,18 @@
   "r2ilobserver|0|r2iljtaclaser|beamDuration": "accepted: a target designator's marking beam, not a damaging laser; RA2 has no counterpart",
   "r2ilobserver|0|r2iljtaclaser|beamVisible": "accepted: a target designator's marking beam, not a damaging laser; RA2 has no counterpart",
   "r2ilobserver|0|r2iljtaclaser|sound": "open: no designator, laser or beep sound exists in the project audio; a pick for the owner or the Sound Desk (look-and-sound, 20 Nov 2026)",
+  "r2plsan|0|r2plsaninterceptor|muzzleAtTip": "accepted: the audit pairs the 35 mm gun's flash (fired the same tick at the same aircraft, drawn at the gun barrels 1266 high) with the interceptor tube (900 high); the interceptor draws no flash of its own",
   "r2sajtac|0|r2jtaclaser|beamDuration": "accepted: a target designator's marking beam, not a damaging laser; RA2 has no counterpart",
   "r2sajtac|0|r2jtaclaser|beamVisible": "accepted: a target designator's marking beam, not a damaging laser; RA2 has no counterpart",
   "r2sajtac|0|r2jtaclaser|sound": "open: no designator, laser or beep sound exists in the project audio; a pick for the owner or the Sound Desk (look-and-sound, 20 Nov 2026)",
   "r2shadowone|0|r2shadowcharge|impactSize": "accepted: a planted demolition charge on a building (300 damage), held to RA2's small-arms hits by kind; a charge is not a gun hit",
   "r2trdroneop|0|r2designator|sound": "open: no designator, laser or beep sound exists in the project audio; a pick for the owner or the Sound Desk (look-and-sound, 20 Nov 2026)",
+  "r2ukcache|0|r2ukwebdrone|fires": "accepted: by design the Spiderweb cache truck stays hidden and its guns paused (PauseOnCondition: !r2-uk-awake) until the Ukraine superweapon wakes it; the audit never fires that power",
+  "r2ukfpv|0|r2hzfpvlink|sound": "open: the same FPV link the Lebanon spotter uses (r2hzfpv, open since 20 Nov); no designator, laser or beep sound exists in the project audio",
+  "r2usf47|0|r2usf47strike|noBlastAtShooter": "open: at point-blank (1.4 cells, side-on) the F-47's first missile bursts under the jet without damage, then its next two hit; every other range and angle is clean (22 Dec 2026)",
   "r2yildirim|0|r2howitzer|hitsMoving": "RA2's own: its artillery shell (Ballistic: Arcing, no ROT) lands where the target was when fired",
+  "tany|0|doublepistols|damage": "open: the owner's design call (21 Dec 2026). Her pistols (MP5 base, Versus Heavy 0) do nothing to a tank; RA2's HollowPoint does 1% to armour, so near-zero is RA2's look too. Left unchanged until the owner picks",
+  "tany|2|doublepistolse|damage": "open: the owner's design call (21 Dec 2026). Her pistols (MP5 base, Versus Heavy 0) do nothing to a tank; RA2's HollowPoint does 1% to armour, so near-zero is RA2's look too. Left unchanged until the owner picks",
   "zep|0|ea-retail-blimpbomb|hits": "RA2's own: BlimpBombP is Vertical=yes and BlimpBomb fires from Range=1.5 with CellRangefinding, so the bomb drops straight down up to 1.5 cells off; its 2-cell blast still reaches the target",
   "zep|2|ea-retail-blimpbombe|hits": "RA2's own: BlimpBombP is Vertical=yes and BlimpBomb fires from Range=1.5 with CellRangefinding, so the bomb drops straight down up to 1.5 cells off; its 2-cell blast still reaches the target"
  }
