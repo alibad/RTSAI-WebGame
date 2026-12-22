@@ -27,7 +27,17 @@ static class FactionRosterAudit
 		var damage = w.Warheads.OfType<DamageWarhead>().ToArray();
 		return new { armament = armament.Name, weapon = armament.Weapon, range = w.Range.Length, reload = w.ReloadDelay, burst = w.Burst,
 			damage = damage.Sum(d => d.Damage), versus = damage.SelectMany(d => d.Versus).GroupBy(v => v.Key).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.First().Value),
-			targets = w.ValidTargets.Order().ToArray(), excludes = w.InvalidTargets.Order().ToArray(), projectile = w.Projectile?.GetType().Name.Replace("Info", "") };
+			targets = w.ValidTargets.Order().ToArray(), excludes = w.InvalidTargets.Order().ToArray(), projectile = ProjectileName(w.Projectile) };
+	}
+
+	// A web-only look (HouseLaserZap draws LaserZap's shot as the RA2 laser, same hit) is named by the engine projectile it
+	// extends, so the comparison with the desktop game sees the battle, not the drawing.
+	static string ProjectileName(OpenRA.GameRules.IProjectileInfo p)
+	{
+		var t = p?.GetType();
+		while (t?.BaseType != null && t.Assembly == typeof(OpenRA.WebSim.HouseLaserZapInfo).Assembly && typeof(OpenRA.GameRules.IProjectileInfo).IsAssignableFrom(t.BaseType))
+			t = t.BaseType;
+		return t?.Name.Replace("Info", "");
 	}
 
 	/// <summary>Conditions an owner of this faction holds at rest (GrantConditionOnFaction); every other condition is off.</summary>
