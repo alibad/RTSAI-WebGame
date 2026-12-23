@@ -1,7 +1,8 @@
 // Copies the player-facing faction identity (title, tagline, accent, strengths) from the website's catalog
 // (RTSAI-Web data/factions.generated.json, itself made from the one master, RTSAI-Mod/catalog/factions.json) into
 // web/src/data/factions.json, keyed by the RA2 engine faction id. Re-run when the catalog changes:
-//   node tools/sync-catalog.mjs [--from ../RTSAI-Web]
+//   node tools/sync-catalog.mjs [--from ../RTSAI-Web | --catalog <RTSAI-Mod catalog/factions.json>]
+// A /play release uses --catalog with the master committed on RTSAI-Mod origin/main (tools/release-play.mjs).
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -13,7 +14,7 @@ const web = path.resolve(repo, i > 0 ? process.argv[i + 1] : "../RTSAI-Web");
 const rawIndex = process.argv.indexOf("--catalog");
 const rawPath = rawIndex > 0 ? path.resolve(process.argv[rawIndex + 1]) : null;
 const bytes = rawPath ? fs.readFileSync(rawPath) : null;
-const src = rawPath ? {source: "OpenRA-AI/catalog/factions.json", sha256: crypto.createHash("sha256").update(bytes).digest("hex"), catalog: JSON.parse(bytes)}
+const src = rawPath ? {source: "RTSAI-Mod/catalog/factions.json", sha256: crypto.createHash("sha256").update(bytes).digest("hex"), catalog: JSON.parse(bytes)}
   : JSON.parse(fs.readFileSync(path.join(web, "data", "factions.generated.json"), "utf8"));
 const out = { source: src.source, sha256: src.sha256, revision: src.catalog.revision, factions: {} };
 for (const f of src.catalog.factions) {

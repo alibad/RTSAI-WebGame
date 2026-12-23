@@ -355,7 +355,13 @@ function siteCheckout(webgame, publishedCommit) {
   // The website's reviewed generated metadata is committed with its release. Regenerating it from a sibling Mod
   // would mix local editing candidates into a production page whose runtime and data use frozen published inputs.
   run(process.execPath, [path.join(repo, "tools", "sync-viewer.mjs"), "--from", dir, "--published"], { stdio: ["ignore", "ignore", "inherit"] });
-  run(process.execPath, [path.join(repo, "tools", "sync-catalog.mjs"), "--from", dir], { stdio: ["ignore", "ignore", "inherit"] });
+  // The faction names, taglines and stories come from the one master as committed on RTSAI-Mod origin/main, never from
+  // its working copy. The website's snapshot leaves out factions that have no site art yet, though the game plays them.
+  gitIn(config.repos.mod, "fetch", "--quiet", "origin");
+  const catalog = path.join(work, "catalog-main.json");
+  fs.writeFileSync(catalog, gitIn(config.repos.mod, "show", "origin/main:catalog/factions.json") + "\n");
+  run(process.execPath, [path.join(repo, "tools", "sync-catalog.mjs"), "--catalog", catalog], { stdio: ["ignore", "ignore", "inherit"] });
+  say(`  faction text: RTSAI-Mod origin/main ${gitIn(config.repos.mod, "rev-parse", "--short", "origin/main")}`);
   return input;
 }
 
