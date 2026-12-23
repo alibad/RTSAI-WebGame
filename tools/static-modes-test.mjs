@@ -30,8 +30,8 @@ try {
     await page.goto(`${base}?profile=${profile}&runtime=aot&private=0`);
     await page.waitForFunction(() => ['setup', 'error'].includes(window.store?.getState().phase), null, { timeout: 240000 });
     const setup = await page.evaluate(() => ({ phase: window.store.getState().phase, error: window.store.getState().error, isolated: crossOriginIsolated, ccAvailable: window.store.getState().ccAvailable, factions: window.store.getState().setup?.factions.filter(f => !f.random).length, missions: window.store.getState().setup?.missions.length }));
-    // What each game ships: Red Alert 2 with its 16 nations and the Lines of Hope campaign; Classic with 12 nations and no campaign.
-    const content = mode === 'isometric' ? { factions: 16, missions: 13 } : { factions: 12, missions: 0 };
+    // What each game ships: Red Alert 2 with its 22 nations (13 modern, 9 classic) and the Lines of Hope campaign; Classic with 12 nations and no campaign.
+    const content = mode === 'isometric' ? { factions: 22, missions: 13 } : { factions: 12, missions: 0 };
     assert.equal(setup.phase, 'setup', setup.error); assert.equal(setup.isolated, true); assert.equal(setup.ccAvailable, true); assert.equal(setup.factions, content.factions); assert.equal(setup.missions, content.missions);
     // EA's notice for the original art: on the first screen of both modes and in the static root's NOTICE.
     setup.notice = await page.getByTestId('ea-notice').first().textContent({ timeout: 30000 }); assert.ok(setup.notice.includes('EA has not endorsed and does not support this product.'), setup.notice);
