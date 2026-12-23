@@ -6,7 +6,19 @@ not the store app: nothing here is submitted to Apple.
 
 ## What it does
 
-- **Play**: the game full screen in a WKWebView, landscape, with the web game's own touch controls (`web/src/touch.ts`).
+- **Play**: the game full screen in a WKWebView, landscape, with the app's own controls drawn by Flutter over the
+  battlefield (owner, 23 December 2026: "it has to have its own interface ... a circular menu that expands"):
+  - the **command wheel** (`lib/hud/wheel.dart`): a round button at the right thumb opens six areas (Build, Units,
+    Powers, Orders, Army, Base); an area fans its choices out on an outer ring, and a choice that holds more (Units >
+    Vehicles) moves inwards. Tap through it, or press the button and slide to a choice and let go. Hold a queued
+    item to put it on hold. Names, costs, requirements, progress and cameos all come from the engine
+    (`assets/bridge.js`), never from the app;
+  - money and power, the current mode with Cancel, Place for a finished building, the selection, and four group
+    buttons (tap selects, hold saves).
+  The web HUD is hidden during a match (the store's `uiHidden`); the battlefield keeps the game's own touch controls
+  (`web/src/touch.ts`: tap to select or order, drag for a box, pinch and pan, long-press to order onto own units).
+  Not yet: minimap, mission objectives panel, co-commander, multiplayer chat. Interaction prototype:
+  `/mnt/project-files/mobile-app-plan/wheel/` (the "Command wheel prototype" artifact).
 - **Run test**: plays three scenarios from `scenarios/` for a minute each (the skirmish against the normal bot, the
   original-art battle, the 200-unit battle) with the same steps as `tools/release-smoke.mjs`, and records once a
   second: frames drawn, engine tick time, late ticks, WASM memory, actors. Every 5 seconds it also records the phone's

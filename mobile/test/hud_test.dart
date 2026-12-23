@@ -1,0 +1,114 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rtsai_mobile/hud/game_state.dart';
+import 'package:rtsai_mobile/hud/hud.dart';
+import 'package:rtsai_mobile/hud/wheel.dart';
+import 'package:rtsai_mobile/hud/wheel_tree.dart';
+
+Map<String, Object?> sample({bool tankDone = false}) => {
+      'type': 'state', 'phase': 'playing', 'cash': 4200, 'power': {'provided': 200, 'drained': 120}, 'mode': '',
+      'catalog': [
+        {'type': 'Building', 'items': [
+          {'name': 'powr', 'label': 'Plant A', 'cost': 300, 'buildable': true, 'building': true},
+          {'name': 'weap', 'label': 'Factory B', 'cost': 2000, 'buildable': false, 'building': true, 'requires': ['Refinery C']},
+        ]},
+        {'type': 'Infantry', 'items': [{'name': 'e1', 'label': 'Squad D', 'cost': 100, 'buildable': true, 'building': false}]},
+        {'type': 'Vehicle', 'items': [{'name': 'tank', 'label': 'Tank E', 'cost': 900, 'buildable': true, 'building': false}]},
+      ],
+      'queues': [
+        {'type': 'Building', 'enabled': true, 'items': [if (tankDone) {'name': 'powr', 'progress': 1, 'paused': false, 'done': true}]},
+        {'type': 'Vehicle', 'enabled': true, 'items': [{'name': 'tank', 'progress': .4, 'paused': false, 'done': false}]},
+      ],
+      'selection': [{'type': 'tank', 'label': 'Tank E', 'n': 3}],
+      'commands': {'stop': true, 'attackmove': true, 'guard': true},
+      'stances': ['AttackAnything', 'HoldFire'],
+      'powers': [{'key': 'strike', 'name': 'Strike F', 'ready': true, 'active': false, 'charge': 1}],
+      'groups': [3, 0, 0, 0],
+    };
+
+void main() {
+  test('state parses and the tree follows it', () {
+    final s = GameState.fromJson(sample());
+    expect(s.queues.length, 3);
+    expect(s.selected, 3);
+    expect(s.busyProgress, closeTo(.4, 1e-9));
+    final sent = <Map<String, Object?>>[];
+    final root = buildWheel(s, sent.add);
+    expect(root.map((n) => n.label), ['Build', 'Units', 'Powers', 'Orders', 'Army', 'Base']);
+    final build = root[0].children!();
+    expect(build.map((n) => n.label), ['Plant A', 'Factory B']); // one structure queue: its items directly
+    expect(build[1].lock, 'needs Refinery C');
+    final units = root[1].children!();
+    expect(units.map((n) => n.label), ['Infantry', 'Vehicles']); // two unit queues: an area each
+    final tank = units[1].children!().single;
+    expect(tank.badge, 1);
+    expect(tank.progress, closeTo(.4, 1e-9));
+    tank.action!();
+    expect(sent.single, {'do': 'produce', 'queue': 'Vehicle', 'item': 'tank'});
+    expect(root[3].children!().map((n) => n.label), ['Attack move', 'Guard', 'Stop', 'Stance']);
+  });
+
+  test('a finished building asks to be placed', () {
+    final s = GameState.fromJson(sample(tankDone: true));
+    expect(s.readyToPlace, (queue: 'Building', item: 'powr'));
+    final plant = buildWheel(s, (_) {})[0].children!().first;
+    expect(plant.sub, 'Place');
+    expect(plant.highlight, isTrue);
+  });
+
+  testWidgets('tap the button, an area, then a choice', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sent = <Map<String, Object?>>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: GameState.fromJson(sample()), icons: IconCache(), run: sent.add))));
+    expect(find.byType(CommandWheel), findsNothing);
+    await tester.tap(find.byType(Listener).last);
+    await tester.pumpAndSettle();
+    expect(find.byType(CommandWheel), findsOneWidget);
+
+    final g = WheelGeometry(const Size(844, 390));
+    // Units sits at 60 degrees on the inner ring; it has two queues, so it opens Infantry / Vehicles outside.
+    await tester.tapAt(g.at((g.r0 + g.r1) / 2, 60));
+    await tester.pump();
+    final outer = g.outer(2, 60);
+    // Vehicles (the second) opens further: it moves inwards and its tank appears outside.
+    await tester.tapAt(g.at((g.r2 + g.r3) / 2, (outer[1].$1 + outer[1].$2) / 2));
+    await tester.pump();
+    // The inner ring is now Infantry / Vehicles (two sectors, Vehicles at 180), the tank fans out around 180.
+    final tank = g.outer(1, 180).single;
+    await tester.tapAt(g.at((g.r2 + g.r3) / 2, (tank.$1 + tank.$2) / 2));
+    await tester.pump();
+    expect(sent, [{'do': 'produce', 'queue': 'Vehicle', 'item': 'tank'}]);
+    expect(find.byType(CommandWheel), findsOneWidget, reason: 'units keep the wheel open to queue more');
+
+    // Back twice and close from the centre.
+    for (var i = 0; i < 3; i++) {
+      await tester.tapAt(g.center);
+      await tester.pump();
+    }
+    expect(find.byType(CommandWheel), findsNothing);
+  });
+
+  testWidgets('slide from the button through an area to a choice', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sent = <Map<String, Object?>>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: GameState.fromJson(sample()), icons: IconCache(), run: sent.add))));
+    final button = tester.getCenter(find.byType(Listener).last);
+    final gesture = await tester.startGesture(button);
+    await tester.pump();
+    final g = WheelGeometry(const Size(844, 390));
+    // Powers (120 degrees) has one choice, fanned around 120.
+    await gesture.moveTo(g.at((g.r0 + g.r1) / 2, 120));
+    await tester.pump();
+    final p = g.outer(1, 120).single;
+    await gesture.moveTo(g.at((g.r2 + g.r3) / 2, (p.$1 + p.$2) / 2));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(sent, [{'do': 'power', 'key': 'strike'}]);
+    expect(find.byType(CommandWheel), findsNothing);
+  });
+}

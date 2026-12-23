@@ -9,9 +9,14 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'benchmark.dart';
+import 'hud/game_state.dart';
+import 'hud/hud.dart';
 
 class GameView extends StatefulWidget {
   const GameView({super.key, required this.url, required this.sourceLabel, this.benchmark = false});
+
+  /// Play mode draws the app's own controls (lib/hud) and hides the web HUD; the benchmark leaves the page as it is.
+  bool get mobileUi => !benchmark;
 
   final Uri url;
   final String sourceLabel;
@@ -28,6 +33,8 @@ class _GameViewState extends State<GameView> {
   Map<String, dynamic>? _last;
   Timer? _devicePoll;
   bool _probeStarted = false;
+  GameState _game = GameState.empty();
+  final IconCache _icons = IconCache();
 
   @override
   void initState() {
@@ -48,8 +55,12 @@ class _GameViewState extends State<GameView> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF000000))
       ..addJavaScriptChannel('RtsaiProbe', onMessageReceived: (m) => _onProbe(m.message))
+      ..addJavaScriptChannel('RtsaiUi', onMessageReceived: (m) => _onUi(m.message))
       ..setNavigationDelegate(NavigationDelegate(
-        onPageFinished: (_) => _startProbe(),
+        onPageFinished: (_) {
+          _startProbe();
+          _startBridge();
+        },
         onWebResourceError: (e) {
           // iOS ends the web view's content process when it uses too much memory: the main failure this test looks for.
           if (e.errorType == WebResourceErrorType.webContentProcessTerminated) _onKilled();
@@ -76,6 +87,23 @@ class _GameViewState extends State<GameView> {
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
   }
+
+  Future<void> _startBridge() async {
+    if (!widget.mobileUi) return;
+    await _web.runJavaScript(await rootBundle.loadString('assets/bridge.js'));
+  }
+
+  void _onUi(String raw) {
+    final m = jsonDecode(raw) as Map<String, dynamic>;
+    switch (m['type']) {
+      case 'state':
+        setState(() => _game = GameState.fromJson(m));
+      case 'icon':
+        _icons.add(m['key'] as String, m['data'] as String);
+    }
+  }
+
+  void _send(Map<String, Object?> command) => _web.runJavaScript('window.__rtsaiUi && window.__rtsaiUi.run(${jsonEncode(command)})');
 
   Future<void> _startProbe() async {
     if (_run == null || _run!.finished || _probeStarted) return;
@@ -151,10 +179,11 @@ class _GameViewState extends State<GameView> {
       backgroundColor: const Color(0xFF000000),
       body: Stack(children: [
         Positioned.fill(child: WebViewWidget(controller: _web)),
+        if (widget.mobileUi) Positioned.fill(child: GameHud(state: _game, icons: _icons, run: _send)),
         Positioned(
           top: 6,
-          left: 0,
-          right: 0,
+          left: widget.mobileUi ? null : 0,
+          right: widget.mobileUi ? 6 : 0,
           child: Center(
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),

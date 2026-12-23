@@ -1,0 +1,132 @@
+// What the game page reports through assets/bridge.js, as the app's controls read it.
+import 'dart:convert';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+
+class CatalogItem {
+  CatalogItem(Map m)
+      : name = m['name'] as String,
+        label = (m['label'] as String?) ?? m['name'] as String,
+        cost = (m['cost'] as num?)?.toInt() ?? 0,
+        buildable = m['buildable'] == true,
+        isBuilding = m['building'] == true,
+        power = (m['power'] as num?)?.toInt() ?? 0,
+        requires = ((m['requires'] as List?) ?? const []).cast<String>();
+  final String name, label;
+  final int cost, power;
+  final bool buildable, isBuilding;
+  final List<String> requires;
+}
+
+class QueuedItem {
+  QueuedItem(Map m)
+      : name = m['name'] as String,
+        progress = (m['progress'] as num?)?.toDouble() ?? 0,
+        paused = m['paused'] == true,
+        done = m['done'] == true;
+  final String name;
+  final double progress;
+  final bool paused, done;
+}
+
+class ProductionQueue {
+  ProductionQueue(this.type, this.items, this.queued, this.enabled);
+  final String type;
+  final List<CatalogItem> items;
+  final List<QueuedItem> queued;
+  final bool enabled;
+
+  bool get buildsStructures => items.isNotEmpty && items.every((i) => i.isBuilding);
+}
+
+class SupportPower {
+  SupportPower(Map m)
+      : key = m['key'] as String,
+        name = m['name'] as String,
+        ready = m['ready'] == true,
+        active = m['active'] == true,
+        charge = (m['charge'] as num?)?.toDouble() ?? 0;
+  final String key, name;
+  final bool ready, active;
+  final double charge;
+}
+
+class GameState {
+  GameState.empty()
+      : phase = 'boot', paused = false, cash = 0, powerProvided = 0, powerDrained = 0, mode = '', queues = const [],
+        selection = const [], commands = const {}, stances = const [], powers = const [], groups = const [], objectives = const [];
+
+  GameState.fromJson(Map m)
+      : phase = m['phase'] as String? ?? 'boot',
+        paused = m['paused'] == true,
+        cash = (m['cash'] as num?)?.toInt() ?? 0,
+        powerProvided = ((m['power'] as Map?)?['provided'] as num?)?.toInt() ?? 0,
+        powerDrained = ((m['power'] as Map?)?['drained'] as num?)?.toInt() ?? 0,
+        mode = m['mode'] as String? ?? '',
+        queues = _queues(m),
+        selection = ((m['selection'] as List?) ?? const []).cast<Map>().map((s) => (type: s['type'] as String, label: s['label'] as String, n: (s['n'] as num).toInt())).toList(),
+        commands = Map<String, bool>.from((m['commands'] as Map?) ?? const {}),
+        stances = ((m['stances'] as List?) ?? const []).cast<String>(),
+        powers = ((m['powers'] as List?) ?? const []).cast<Map>().map(SupportPower.new).toList(),
+        groups = ((m['groups'] as List?) ?? const []).map((n) => (n as num).toInt()).toList(),
+        objectives = ((m['objectives'] as List?) ?? const []).cast<String>();
+
+  static List<ProductionQueue> _queues(Map m) {
+    final live = {for (final q in ((m['queues'] as List?) ?? const []).cast<Map>()) q['type'] as String: q};
+    return [
+      for (final c in ((m['catalog'] as List?) ?? const []).cast<Map>())
+        ProductionQueue(
+          c['type'] as String,
+          ((c['items'] as List?) ?? const []).cast<Map>().map(CatalogItem.new).toList(),
+          ((live[c['type']]?['items'] as List?) ?? const []).cast<Map>().map(QueuedItem.new).toList(),
+          live[c['type']]?['enabled'] != false,
+        ),
+    ];
+  }
+
+  final String phase, mode;
+  final bool paused;
+  final int cash, powerProvided, powerDrained;
+  final List<ProductionQueue> queues;
+  final List<({String type, String label, int n})> selection;
+  final Map<String, bool> commands;
+  final List<String> stances;
+  final List<SupportPower> powers;
+  final List<int> groups;
+  final List<String> objectives;
+
+  bool get playing => phase == 'playing';
+  bool get lowPower => powerDrained > powerProvided;
+  int get selected => selection.fold(0, (a, s) => a + s.n);
+
+  /// The first finished building waiting to be placed, with its queue.
+  ({String queue, String item})? get readyToPlace {
+    for (final q in queues) {
+      for (final i in q.queued) {
+        if (i.done && q.items.any((c) => c.name == i.name && c.isBuilding)) return (queue: q.type, item: i.name);
+      }
+    }
+    return null;
+  }
+
+  /// Progress of the front item of every busy queue, for the wheel button's ring.
+  double get busyProgress {
+    final fronts = queues.map((q) => q.queued.isEmpty ? null : q.queued.first).whereType<QueuedItem>().where((i) => !i.done).toList();
+    return fronts.isEmpty ? 0 : fronts.map((i) => i.progress).reduce((a, b) => a > b ? a : b);
+  }
+}
+
+/// Cameos and power icons sent by the page once each (data: base64 PNG), decoded for the wheel's painter.
+class IconCache extends ChangeNotifier {
+  final Map<String, ui.Image> _images = {};
+  ui.Image? operator [](String key) => _images[key];
+
+  Future<void> add(String key, String base64) async {
+    try {
+      final codec = await ui.instantiateImageCodec(Uint8List.fromList(base64Decode(base64)));
+      _images[key] = (await codec.getNextFrame()).image;
+      notifyListeners();
+    } catch (_) {/* not an image the codec reads: the wheel shows the label alone */}
+  }
+}

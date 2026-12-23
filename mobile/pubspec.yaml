@@ -24,6 +24,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/probe.js
+    - assets/bridge.js
     - assets/scenarios/
     # game-assets:begin (written by tools/stage-game.mjs; empty means no bundled game)
     # game-assets:end
