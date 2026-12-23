@@ -28,6 +28,10 @@
     const ui = s.ui;
     const playing = s.phase === 'playing';
     if (window.game && playing !== s.uiHidden) s.set({ uiHidden: playing });
+    // The page keeps a column free for its sidebar (web/src/App.tsx sizes the canvas by --sidebar-w) even while its HUD
+    // is hidden: give that column to the battlefield during a match.
+    const root = document.documentElement.style;
+    if (playing) root.setProperty('--sidebar-w', '0px'); else root.removeProperty('--sidebar-w');
     const label = (name) => s.actorLabels?.[name] ?? name;
     const queues = (ui?.queues ?? []).map((q) => ({
       type: q.type, enabled: q.enabled,
