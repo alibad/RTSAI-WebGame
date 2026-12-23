@@ -284,15 +284,42 @@ class _WheelPainter extends CustomPainter {
       ..close();
   }
 
+  TextPainter _layout(String s, {double size = 13, Color color = _ink, FontWeight w = FontWeight.w700, double max = 80, int lines = 2}) => TextPainter(
+        text: TextSpan(text: s, style: TextStyle(color: color, fontSize: size, fontWeight: w, height: 1.05)),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+        maxLines: lines,
+        ellipsis: '…',
+      )..layout(maxWidth: max);
+
   void _text(Canvas c, String s, Offset at, {double size = 13, Color color = _ink, FontWeight w = FontWeight.w700, double max = 80}) {
-    final tp = TextPainter(
-      text: TextSpan(text: s, style: TextStyle(color: color, fontSize: size, fontWeight: w, height: 1.05)),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-      maxLines: 2,
-      ellipsis: '…',
-    )..layout(maxWidth: max);
+    final tp = _layout(s, size: size, color: color, w: w, max: max);
     tp.paint(c, at - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  /// Picture, name and note stacked in the room the sector really has: a sector at the side of the ring is narrow and
+  /// tall, one at the top or bottom wide and flat. The note gives up its second line before anything overlaps.
+  void _stack(Canvas c, WheelNode n, Offset at, double w, double h, Color textColor, Color subColor, bool locked) {
+    final img = n.icon == null ? null : icons[n.icon!];
+    final label = _layout(n.label, size: img == null ? 12.5 : 11, color: textColor, max: w);
+    final note = n.lock ?? n.sub;
+    TextPainter? sub;
+    final minImage = img == null ? 0.0 : 18.0;
+    for (final lines in const [2, 1]) {
+      if (note == null) break;
+      sub = _layout(note, size: 10, color: subColor, w: FontWeight.w500, max: w, lines: lines);
+      if (label.height + sub.height + minImage + 4 <= h) break;
+    }
+    final text = label.height + (sub == null ? 0 : sub.height + 2);
+    final ih = img == null ? 0.0 : math.min(math.min(h - text - 2, 30.0), w * img.height / img.width).clamp(12.0, 30.0);
+    var y = at.dy - (ih + (img == null ? 0 : 2) + text) / 2;
+    if (img != null) {
+      final iw = ih * img.width / img.height;
+      paintImage(canvas: c, rect: Rect.fromLTWH(at.dx - iw / 2, y, iw, ih), image: img, opacity: locked ? .45 : 1, filterQuality: FilterQuality.medium);
+      y += ih + 2;
+    }
+    label.paint(c, Offset(at.dx - label.width / 2, y));
+    sub?.paint(c, Offset(at.dx - sub.width / 2, y + label.height + 2));
   }
 
   void _node(Canvas c, WheelNode n, double r0, double r1, double a0, double a1, bool isOpen, bool hovered, {required bool inner}) {
@@ -311,25 +338,23 @@ class _WheelPainter extends CustomPainter {
           Paint()..style = PaintingStyle.stroke..strokeWidth = 4..color = const Color(0xFFD9A441));
     }
     final mid = (a0 + a1) / 2, rm = (r0 + r1) / 2;
-    final img = n.icon == null ? null : icons[n.icon!];
     final textColor = isOpen ? const Color(0xFF111111) : (locked ? const Color(0xFF8F977F) : _ink);
-    final width = math.min((r1 - r0) * 1.25, (a1 - a0) * math.pi / 180 * rm * .92);
-    if (img != null && !inner) {
-      final h = (r1 - r0) * .42, w = h * img.width / img.height;
-      final p = g.at(rm, mid) - Offset(w / 2, h * .95);
-      paintImage(canvas: c, rect: Rect.fromLTWH(p.dx, p.dy, w, h), image: img, opacity: locked ? .45 : 1, filterQuality: FilterQuality.medium);
-      _text(c, n.label, g.at(rm, mid) + Offset(0, h * .25), size: 11, color: textColor, max: width);
+    final subColor = n.lock != null ? const Color(0xFFD98A7A) : (isOpen ? const Color(0xFF222222) : const Color(0xFFD9C58A));
+    final arc = (a1 - a0) * math.pi / 180 * rm;
+    if (inner) {
+      final width = math.min((r1 - r0) * 1.25, arc * .92);
+      final sub = n.lock ?? n.sub;
+      _text(c, n.label, g.at(rm, mid) - Offset(0, sub != null ? 6 : 0), size: 13.5, color: textColor, max: width);
+      if (sub != null) _text(c, sub, g.at(rm, mid) + const Offset(0, 11), size: 10.5, w: FontWeight.w500, color: subColor, max: width);
     } else {
-      _text(c, n.label, g.at(rm, mid) - Offset(0, n.sub != null || n.lock != null ? 6 : 0), size: inner ? 13.5 : 12.5, color: textColor, max: width);
-    }
-    final sub = n.lock ?? n.sub;
-    if (sub != null) {
-      _text(c, sub, g.at(rm, mid) + Offset(0, img != null && !inner ? (r1 - r0) * .38 : 11), size: 10.5, w: FontWeight.w500,
-          color: n.lock != null ? const Color(0xFFD98A7A) : (isOpen ? const Color(0xFF222222) : const Color(0xFFD9C58A)), max: width);
+      final s = math.sin(mid * math.pi / 180), side = s * s, thick = r1 - r0 - 6;
+      // A diagonal sector's corners cut into an upright box, so give it a little less width.
+      final width = (thick * side + arc * .88 * (1 - side)) * (1 - .6 * side * (1 - side));
+      _stack(c, n, g.at(rm, mid), width, arc * .88 * side + thick * (1 - side), textColor, subColor, locked);
     }
     if (n.badge > 0) {
-      final b = g.at(r1 - 10, a1 - 9);
-      c.drawCircle(b, 10, Paint()..color = const Color(0xFFD9A441));
+      final b = g.at(r1 - 11, a1 - 5); // in the rim's corner, clear of the name
+      c.drawCircle(b, 9, Paint()..color = const Color(0xFFD9A441));
       _text(c, '${n.badge}', b, size: 11, color: const Color(0xFF111111));
     }
   }

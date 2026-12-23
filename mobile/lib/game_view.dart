@@ -182,8 +182,9 @@ class _GameViewState extends State<GameView> {
         if (widget.mobileUi) Positioned.fill(child: GameHud(state: _game, icons: _icons, run: _send)),
         Positioned(
           top: 6,
+          // In a match the corner is free. On the page's own menus its Multiplayer button is there: sit just left of it.
           left: widget.mobileUi ? null : 0,
-          right: widget.mobileUi ? 6 : 0,
+          right: !widget.mobileUi ? 0 : (_game.playing ? 6 : 184),
           child: Center(
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),

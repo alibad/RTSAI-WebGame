@@ -32,7 +32,7 @@ class _GameHudState extends State<GameHud> {
 
   String? _modeText(String mode) => switch (mode) {
         '' => null,
-        'place' => 'Tap the map to place it',
+        'place' => 'Tap beside your base. Red: not there',
         'sell' => 'Tap a building to sell it',
         'repair' => 'Tap a building to repair it',
         'attackmove' => 'Tap where to attack-move',
