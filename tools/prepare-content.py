@@ -163,17 +163,10 @@ CAMPAIGNS = [
                      objective('Escort at least two relief trucks to the port.','escort',entry='ConvoyEntry',
                                route=['ConvoyRally','CorridorOne','CorridorTwo','CorridorThree','PortGate','ConvoyExit'],requires=[0,1],count=2),
                      objective('Keep the port depot and desalination plant intact.','protect',['PortDepot','Desalination'],secondary=True)]),
-    # Parked by the owner on 11 Dec 2026 until it is rewritten: its map is still built (the terrain of Lights in the
-    # Water), but the operation is not listed, so the campaign shows it as a locked chapter (campaign-story "coming").
-    dict(id='hodeidah-lifeline',source='red-sea-2026/hodeidah-lifeline',faction='yemen',campaign='Red Sea',parked=True,
-         title='Hodeidah Lifeline',enemy='Saudi Arabia',protect=['YemenConyard'],
-         objectives=[objective('Deliver relief supplies inland.','escort',entry='PortEntry',
-                               route=['PortRally','ReliefOne','ReliefTwo','ReliefThree','DistributionGate','ReliefExit'],count=2),
-                     objective('Move the mobile force out of the marked surveillance zone before the sweep.','disperse',
-                               area=[20,62,43,82],seconds=120,allowed=1),
-                     objective('Protect the evacuation convoy on its return to port.','escort',entry='EvacEntry',
-                               route=['DistributionGate','ReliefThree','ReliefTwo','ReliefOne','PortRally','EvacExit'],count=2,requires=[0,1]),
-                     objective('Keep lifeline infrastructure intact.','protect',['PortControl','FisheriesDepot','CoastalClinic','InlandDistribution'])]),
+    # Terrain only: Lights in the Water and Lifeline Road (the chapter that replaced the old Hodeidah operation under
+    # the same id, 23 Dec 2026) paint their coast over it. Its actors and objectives are not used.
+    dict(id='hodeidah-lifeline',source='red-sea-2026/hodeidah-lifeline',faction='yemen',campaign='Red Sea',terrain=True,
+         title='Hodeidah Lifeline',enemy='Saudi Arabia',protect=[],objectives=[]),
     dict(id='straits-shield',source='turkey-faction/straits-shield',faction='turkey',campaign='Combined Arms',
          title='Straits Shield',enemy='Orion Group',protect=['TurkeyConyard'],
          objectives=[objective('Build the land, air, technology, repair and naval production network.','build',
@@ -291,7 +284,7 @@ def missions():
             for ref in refs:
                 if ref not in named: raise ValueError(f"{mission['id']}: unknown objective actor {ref}")
         mission['protect']=[name for name in mission['protect'] if name in named]
-        if mission.pop('parked',False): continue
+        if mission.pop('terrain',False): continue
         catalog.append(mission)
         scenario=dict(map=mission['id'],mission=mission['id'],seed=2026,players=[dict(slot=mission['slot'],faction=mission['faction'],color='2A6FDB')],options={'startingcash':'10000','difficulty':'normal','fog':'True','explored':'False'})
         (SCENARIOS/('mission-'+mission['id']+'.json')).write_text(json.dumps(scenario,indent=2)+'\n')
@@ -348,6 +341,8 @@ def missions():
     catalog.append(hz)
     (SCENARIOS/('mission-'+hz['id']+'.json')).write_text(json.dumps(dict(map=hz['id'],mission=hz['id'],seed=2026,players=[dict(slot=hz['slot'],faction=hz['faction'],color='2A6FDB')],options={'startingcash':'10000','difficulty':'normal','fog':'True','explored':'False'}),indent=2)+'\n')
     catalog += chapters()
+    # Act I in story order: Lifeline Road follows Jizan Corridor. Built last, because it repaints the terrain above.
+    catalog.insert(1, lifeline_road())
     (OUT/'missions.json').write_text(json.dumps(catalog,indent=2)+'\n',encoding='utf-8')
 
 # Lines of Hope, Act III: original missions on the terrain of two adapted maps, with new actors placed here.
@@ -638,6 +633,117 @@ def lights_in_the_water():
         objective('Escort the survivors from the reef landing to the town clinic.', 'escort', entry='ReefLanding',
                   route=[name for name, _, _ in route], count=2, requires=[0, 1, 2, 3]),
         objective('Keep the town clinic standing.', 'protect', ['TownClinic'])])
+
+# Lifeline Road: the town's clinic, its aid point and the relief convoys. A non-combatant side nobody is hostile to.
+COAST_CIVILIANS = 'PlayerReference@Civilians:\n\tName: Civilians\n\tNonCombatant: True\n\tFaction: yemen\n\tColor: D8D2C4\n'
+
+def lifeline_road():
+    """Act I, chapter 2 (Tidebreakers): a relief road from a fictional port to the inland towns, which Orion Group closes
+    with roadblocks. It replaces the old Hodeidah Lifeline, where the Saudi AI shot at the convoys and the clinic (owner,
+    11 December 2026), and keeps its id, so its film, radio voices and saved progress still belong to it. Nobody ever
+    fires on a civilian here: a convoy stops at a roadblock (Missions.Objective.Hold), and what can be lost is time."""
+    import math
+    m = ChapterMap('hodeidah-lifeline', 'hodeidah-lifeline', art_check=True)
+    # The coast of Lights in the Water, where Captain Haidar serves again in Act III.
+    coast = {u: 85+round(2*math.sin(u*0.35)) for u in range(m.w)}
+    for u in range(m.w):
+        for v in range(coast[u]-2, m.h): m.paint(u, v, 'beach' if v < coast[u] else 'water')
+    # The relief road: along the shore from the port, round the foot of the central hills, then north-east inland.
+    bends = [('PortEntry', 6, 80), ('PortGate', 24, 80), ('ShoreRoad', 44, 79), ('FordRoad', 56, 67), ('HillRoad', 64, 52),
+             ('PassRoad', 67, 38), ('GateRoad', 75, 25), ('AidPoint', 85, 13)]
+    def ground(u, v): return (u, v) if CLASSIC_MODE else (2*u + (v & 1), v)
+    for (_, u0, v0), (_, u1, v1) in zip(bends, bends[1:]):
+        (x0, y0), (x1, y1) = ground(u0, v0), ground(u1, v1)
+        length = (x1-x0)**2 + (y1-y0)**2
+        for u in range(min(u0, u1)-2, max(u0, u1)+3):
+            for v in range(min(v0, v1)-3, max(v0, v1)+4):
+                x, y = ground(u, v)
+                t = max(0, min(1, ((x-x0)*(x1-x0) + (y-y0)*(y1-y0)) / length))
+                if (x-x0-t*(x1-x0))**2 + (y-y0-t*(y1-y0))**2 <= 3: m.paint(u, v, 'road')
+    for name, u, v in bends: m.add(name, 'waypoint', 'Neutral', u, v)
+    # The port and Captain Haidar's camp above it. Conyard first: the raids that slip past the radar go for it.
+    m.add('MissionSpawn', 'mpspawn', 'Neutral', 24, 70)
+    for name, kind, u, v in [('TideConyard', 'nacnst', 20, 68), ('CoastRadar', 'naradr', 33, 59), ('PortControl', 'natech', 12, 72),
+                             ('TidePowerOne', 'napowr', 26, 72), ('TidePowerTwo', 'napowr', 20, 60), ('TidePowerThree', 'napowr', 16, 62),
+                             ('TideBarracks', 'nahand', 25, 63), ('TideFactory', 'naweap', 35, 68), ('TideRefinery', 'narefn', 41, 71),
+                             ('TideBunkerNorth', 'r2ybunker', 27, 52), ('TideBunkerEast', 'r2ybunker', 40, 60),
+                             ('RadarBunkerWest', 'r2ybunker', 29, 57), ('RadarBunkerNorth', 'r2ybunker', 29, 61)]:
+        m.add(name, kind, 'Tidebreakers', u, v)
+    # The mobile force, parked round the coast radar: inside the ring the sweep will search.
+    force = [('r2technical', 3), ('r2ytechrr', 2), ('r2ymlr', 2), ('r2ymr', 5), ('r2yrpg', 4), ('r2yspot', 1)]
+    i = 0
+    for kind, count in force:
+        for _ in range(count):
+            m.add(f'Haidar{i}', kind, 'Tidebreakers', 30+i % 6, 50+i//6*3 + (i % 2)); i += 1
+    m.add('SweepCentre', 'waypoint', 'Neutral', 33, 55)
+    # The town: its clinic by the port, and the aid point inland where the supplies go.
+    m.add('CoastalClinic', 'cahosp', 'Civilians', 8, 67)
+    m.add('AidDepot', 'nadept', 'Civilians', 87, 17)
+    # Orion Group has closed the road in three places. The gun at each is the landmark; anything of Orion's within the
+    # hold distance keeps the road closed.
+    roadblocks = [('FordGun', 57, 64, [('e2', -2, -2), ('e2', 2, 2), ('e2', 0, 5)]),
+                  ('PassGun', 69, 40, [('e2', -2, -3), ('e2', 1, 4), ('flakt', 2, -2), ('htnk', -3, 3)]),
+                  ('GateGun', 77, 27, [('e2', -2, -4), ('e2', 2, 3), ('flakt', -3, 2), ('htnk', 2, -4), ('e2', 0, 6)])]
+    for name, u, v, guards in roadblocks:
+        m.add(name, 'nalasr', 'Orion Group', u, v)
+        for k, (kind, du, dv) in enumerate(guards): m.add(f'{name}Guard{k}', kind, 'Orion Group', u+du, v+dv)
+    # Where Orion comes from: the old roads off the north and west edges, and the east road.
+    for name, u, v in [('NorthRoad', 56, 3), ('WestRoad', 3, 26), ('EastRoad', 92, 40)]: m.add(name, 'waypoint', 'Neutral', u, v)
+    for a, b in [('PortEntry', 'AidPoint'), ('NorthRoad', 'PassRoad'), ('EastRoad', 'FordRoad'), ('WestRoad', 'TideConyard')]:
+        if not m.reachable(a, b): raise ValueError(f'{m.id}: no land route {a} -> {b}')
+    # Mission rules: nothing civilian can be hurt, not even by a stray shell; the trucks are slow, laden. The ring round
+    # the camp is the sweep's (on until it has passed). A shipyard would sell the player the convoy's own transport.
+    sheltered = '\tExternalCondition@sheltered:\n\t\tCondition: sheltered\n\tDamageMultiplier@sheltered:\n\t\tModifier: 0\n\t\tRequiresCondition: sheltered\n'
+    radius = 10
+    m.write('02: Lifeline Road', 'Tidebreakers', 'yemen', '8F7A45', extra_players=COAST_CIVILIANS, extra_rules=(
+        'sapc:\n\tMobile:\n\t\tSpeed: 60\n\tDamageMultiplier@sheltered:\n\t\tModifier: 0\n\tBuildable:\n\t\tPrerequisites: ~disabled\n'
+        'cahosp:\n' + sheltered + 'nadept:\n' + sheltered +
+        # The radar stands long enough for a commander at the far end of the road to turn back for it.
+        'naradr:\n\tHealth:\n\t\tHP: 3000\n'
+        'waypoint:\n\tExternalCondition@sweep:\n\t\tCondition: sweep\n\tWithRangeCircle@sweep:\n'
+        f'\t\tRange: {radius}c0\n\t\tVisible: Always\n\t\tValidRelationships: Ally, Neutral, Enemy\n\t\tColor: FF3A2AF0\n'
+        '\t\tWidth: 3\n\t\tBorderColor: 00000080\n\t\tBorderWidth: 5\n\t\tRequiresCondition: sweep\n'))
+    events = [
+        dict(id='opening', when=dict(time=0), grant=[dict(condition='sheltered', actors=['CoastalClinic', 'AidDepot']),
+                                                    dict(condition='sweep', actors=['SweepCentre'])]),
+        # Lantern's picture: the three roadblocks.
+        dict(id='intel', when=dict(time=0), reveal=[dict(at=name, radius=4) for name, *_ in roadblocks]),
+        dict(id='swept', when=dict(time=120), revoke=[dict(condition='sweep', actors=['SweepCentre'])]),
+        # The sweep found the force: whoever bought the picture sends a column at once.
+        dict(id='exposed', when=dict(failed=1), delay=10,
+             spawn=[dict(at='WestRoad', to='CoastRadar', types=['htnk', 'e2', 'e2', 'flakt', 'htnk', 'e2'])]),
+        # Raids on the coast radar, the one picture of this road Orion does not sell.
+        dict(id='raid', when=dict(time=270), repeat=180, until='home',
+             spawn=[dict(at='WestRoad', to='CoastRadar', types=['e2', 'e2', 'e2', 'htnk'])]),
+        dict(id='delivered', when=dict(objective=0)),
+        # With the supplies in, Orion closes the road again, in two places, for the way home.
+        dict(id='closed-pass', when=dict(event='delivered'), spawn=[dict(at='NorthRoad', to='PassRoad', types=['e2', 'htnk', 'e2', 'flakt', 'e2'])]),
+        dict(id='closed-ford', when=dict(event='delivered'), spawn=[dict(at='EastRoad', to='FordRoad', types=['e2', 'htnk', 'e2', 'e2', 'ttnk'])]),
+        dict(id='evacuation', when=dict(event='delivered'), delay=45),
+        dict(id='home', when=dict(objective=2))]
+    route = [name for name, *_ in bends]
+    mission = dict(id=m.id, map=m, title='Lifeline Road', faction='yemen', campaign='Lines of Hope', slot='Tidebreakers',
+        enemy='Orion Group', protect=['TideConyard'], events=events,
+        briefing=('Captain Nabil Haidar. The supplies have reached the port, and the towns inland are waiting for them. A '
+                  'contractor called Orion Group has closed the road in three places. Its crews carry no markings, and '
+                  'nobody will say who hired them.\n\nOrion does not fire on the convoys. It stops them, and sells the '
+                  'picture of an empty road. A truck halts when an Orion unit or gun is near it and drives on once the '
+                  'road is clear. Clear the three roadblocks and bring at least two trucks to the aid point within '
+                  'twelve minutes, while the medicine is still cold. Then families are coming back the other way: Orion '
+                  'will close the road again, and the port shuts at nightfall, twenty-two minutes from now.\n\nA '
+                  'surveillance sweep will search the marked ring round the coast radar at two minutes. Have your mobile '
+                  'force out of it by then, or a strike column will know where you are. Raiders will come for the radar '
+                  'from the west. If the construction yard, the radar or Port Control falls, the operation fails.\n\n'
+                  'This coast, its port and everyone on it are fictional.'),
+        adaptation='An original RTS AI chapter on the terrain of the first Red Sea missions, with a new coast, road and actors.')
+    return chapter_entry(mission, [
+        objective('Deliver relief supplies inland before the medicine warms.', 'escort', entry='PortEntry', route=route[1:],
+                  count=2, hold=6, limit=720),
+        objective('Move the mobile force out of the marked surveillance zone before the sweep.', 'disperse',
+                  target='SweepCentre', radius=radius, area=[25, 40, 41, 70], seconds=120, allowed=1, secondary=True),
+        objective('Protect the evacuation convoy on its return to port before nightfall.', 'escort', entry='AidPoint',
+                  route=route[::-1][1:], count=2, hold=6, limit=1320, requires=[0], after=['evacuation']),
+        objective('Keep the coast radar and Port Control standing.', 'protect', ['CoastRadar', 'PortControl'])])
 
 def hold_the_ferry_line():
     """Act III, chapter 2: a timed defence of a strait port (terrain of Straits Shield)."""
@@ -1453,4 +1559,4 @@ if __name__ == '__main__':
     receipt={'gameMode':args.game_mode,'modId':'rtsai-topdown' if CLASSIC_MODE else 'rtsai','gridType':'Rectangular' if CLASSIC_MODE else 'RectangularIsometric','compilerSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
              'eaArt':({'manifestSha256':ea_manifest['sha256'],'files':len(ea_manifest['files']),'notice':ea_manifest['notice'],'generatorSha256':hashlib.sha256((Path(__file__).parent/'ea_originals.py').read_bytes()).hexdigest()} if ea_manifest else None),'eaAudio':({'manifestSha256':ea_manifest['audio']['sha256'],'clips':len(ea_manifest['audio']['files']),'absent':len(ea_manifest['audio']['absent']),'generatorSha256':hashlib.sha256((Path(__file__).parent/'ea_voices.py').read_bytes()).hexdigest()} if ea_audio else None),'sources':[{'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(set(sources))],'outputs':[{'path':str(p.relative_to(OUT)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(OUT.rglob('*')) if p.is_file()]}
     (OUT/'mode-provenance.json').write_text(json.dumps(receipt,indent=2)+'\n')
-    print('prepared nine additional countries, five adapted missions and one original Lebanon exercise')
+    print('prepared nine additional countries, four adapted missions, the Lines of Hope chapters and one original Lebanon exercise')

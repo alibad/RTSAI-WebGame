@@ -12,7 +12,8 @@ using OpenRA.WebSim;
 
 /// <summary>Regression scenarios exercise objective transitions and convoy routing using real engine actors.</summary>
 /// <remarks>Modes: success (default); failure (the first protected actor, or the first protect objective's targets, or
-/// a squad, is lost); detected (a player unit walks into every sensor zone in turn); squad (the whole squad is lost).</remarks>
+/// a squad, is lost); civilians (nobody plays: the enemy never aims at, or hurts, a non-combatant, and a convoy with a
+/// Hold distance waits at the first roadblock); detected (a player unit walks into every sensor zone in turn); squad (the whole squad is lost).</remarks>
 static class MissionTest
 {
 	public static int Run(Dictionary<string, string> opts)
@@ -40,6 +41,26 @@ static class MissionTest
 			for (var i = 0; i < 10; i++) SimHost.Tick();
 			if (human.WinState != WinState.Lost) throw new Exception(id + ": critical loss did not end mission");
 			Console.WriteLine(JsonSerializer.Serialize(new { mission = id, mode, lost, passed = true })); return 0;
+		}
+		if (mode == "civilians")
+		{
+			bool Civilian(Actor a) => a.IsInWorld && !a.IsDead && a.Owner.NonCombatant && a.Owner.InternalName != "Neutral" && a.TraitOrDefault<Health>() != null;
+			var watched = new Dictionary<uint, (string Name, Actor Actor)>();
+			var ticks = 0; var shots = 0; var stopped = 0;
+			for (; ticks < 25 * 60 * 12 && human.WinState == WinState.Undefined; ticks++)
+			{
+				SimHost.Tick();
+				foreach (var a in world.Actors.Where(Civilian)) watched.TryAdd(a.ActorID, (a.Info.Name, a));
+				foreach (var a in world.Actors.Where(a => a.Owner.InternalName == def.Enemy && a.IsInWorld && !a.IsDead))
+					foreach (var turret in a.TraitsImplementing<AttackFollow>())
+						if (turret.RequestedTarget.Type == TargetType.Actor && Civilian(turret.RequestedTarget.Actor)) shots++;
+				foreach (var (name, a) in watched.Values)
+					if (a.IsDead || (a.IsInWorld && a.Trait<Health>().HP < a.Trait<Health>().MaxHP)) throw new Exception(id + ": a civilian " + name + " was hurt at tick " + ticks);
+				if (ticks % 25 == 0 && Missions.StateJson().Contains("road blocked")) stopped++;
+			}
+			if (watched.Count == 0 || shots > 0) throw new Exception(id + ": civilians watched " + watched.Count + ", aimed at " + shots + " times");
+			if (def.Objectives.Any(o => o.Hold > 0) && stopped == 0) throw new Exception(id + ": the convoy never stopped at a roadblock");
+			Console.WriteLine(JsonSerializer.Serialize(new { mission = id, mode, ticks, civilians = watched.Values.GroupBy(x => x.Name).ToDictionary(g => g.Key, g => g.Count()), aimedAt = shots, secondsStopped = stopped, outcome = human.WinState.ToString(), events = Missions.FiredEvents, passed = true })); return 0;
 		}
 		if (mode == "detected")
 		{
@@ -102,7 +123,9 @@ static class MissionTest
 				foreach (var target in o.Targets) Spawn(world, "engineer", human, named[target].Location + new CVec(1, 0));
 			if (o.Kind == "disperse")
 			{
-				var destination = named["WestEntry"].Location;
+				// Any waypoint well outside the zone.
+				var destination = string.IsNullOrEmpty(o.Target) ? named["WestEntry"].Location : named.Values.Where(a => a.Info.Name == "waypoint")
+					.OrderByDescending(a => (a.CenterPosition - named[o.Target].CenterPosition).HorizontalLengthSquared).First().Location;
 				foreach (var a in world.Actors.Where(a => a.Owner == human && a.TraitOrDefault<IMove>() != null && a.TraitOrDefault<Building>() == null).ToArray())
 				{
 					a.CancelActivity();

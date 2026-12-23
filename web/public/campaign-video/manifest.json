@@ -18,13 +18,6 @@
       "mapSource": "mods\\rtsai\\campaigns\\maps\\jizan-corridor\\map.png"
     },
     {
-      "id": "hodeidah-lifeline",
-      "seconds": 22.88501,
-      "bytes": 448385,
-      "sha256": "713b4e537db79c852ad4b44d44a38a7870689240f1040d7b3052f56155f27dcc",
-      "mapSource": "mods\\rtsai\\campaigns\\maps\\hodeidah-lifeline\\map.png"
-    },
-    {
       "id": "bab-al-mandab-passage",
       "seconds": 25.718343,
       "bytes": 509309,

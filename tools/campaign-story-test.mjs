@@ -60,7 +60,7 @@ try {
   // Chapters with neither (new ones whose films are still to make) keep their written briefing only.
   const bundled=new Set(JSON.parse(fs.readFileSync('web/public/campaign-video/manifest.json','utf8')).videos.map(v=>v.id));
   const published=new Set(indexes.flatMap(i=>(i.briefings??[]).map(b=>b.mission)));
-  const unfilmed=order.filter(launchable).filter(id=>!bundled.has(id)&&!published.has(id));
+  const unfilmed=order.filter(launchable).filter(id=>story.chapters[id].film===false||(!bundled.has(id)&&!published.has(id)));
   if(unfilmed.length)console.log('No film yet (written briefing only):',unfilmed.join(', '));
   for(const id of order.filter(launchable).filter(id=>!unfilmed.includes(id))){
     const m=missions.find(m=>m.id===id);

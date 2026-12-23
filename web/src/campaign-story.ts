@@ -27,7 +27,7 @@ const story: CampaignStory = {
       "id": "red-sea",
       "act": "Act I",
       "title": "The Lifeline",
-      "premise": "Summer 2026. On one coast in crisis the radar goes quiet and the picture starts to lie. Keep aid moving, restore the coastal picture, and see the ships through. These chapters are source-dated: their background ends on 11 August 2026, and nothing after that date is depicted.",
+      "premise": "Summer 2026. On one coast in crisis the radar goes quiet and the picture starts to lie. Keep aid moving, restore the coastal picture, and see the ships through. The first and last chapters are source-dated: their background ends on 11 August 2026, and nothing after that date is depicted. The coast road between them is fictional.",
       "missions": [
         "jizan-corridor",
         "hodeidah-lifeline",
@@ -82,13 +82,14 @@ const story: CampaignStory = {
     },
     "hodeidah-lifeline": {
       "title": "The Return Journey",
-      "location": "Hodeidah relief corridor",
-      "status": "coming",
+      "location": "A fictional coast road",
+      "status": "playable",
+      "film": false,
       "speaker": "nabil",
-      "intro": "The supplies have reached the coast. Now they must reach the people inland. You take command from the other side of the corridor, where a surveillance sweep is approaching and an evacuation convoy still needs a way home. Disperse your mobile force, protect the deliveries, and keep the return route open.",
-      "tactics": "Move mobile forces out of the surveillance zone early. Keep a reserve along the return route instead of sending every unit with the first convoy.",
+      "intro": "The supplies have reached the coast. Now they must reach the people inland. A contractor with no markings, Orion Group, has closed the road in three places, and a surveillance sweep is approaching. Orion will not fire on a truck; it only has to keep it waiting. Disperse your mobile force, open the road for the deliveries, and keep it open for the families coming home.",
+      "tactics": "Move mobile forces out of the surveillance zone early. A convoy stops when Orion is close and drives on once the road is clear, so send your force ahead of the trucks. Keep a reserve on the road: Orion closes it again before the evacuation convoy comes back.",
       "victory": "Supplies have moved inland and the evacuation convoy has returned. One more thing: the sweep moved four minutes before anything was airborne. Someone was reading the picture before it happened.",
-      "defeat": "The relief route could not be held. On the next attempt, disperse before the sweep and reserve an escort for the evacuation convoy."
+      "defeat": "The road stayed closed too long. On the next attempt, disperse before the sweep, clear the roadblocks ahead of the trucks, and leave a guard on the coast radar."
     },
     "bab-al-mandab-passage": {
       "title": "Four Ships at First Light",

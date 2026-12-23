@@ -69,8 +69,9 @@ export function Missions({ game }: { game: Game }) {
   const chapterNumber = arc ? arc.missions.indexOf(mission?.id ?? "") + 1 : 0;
   const speaker = castMember(chapter?.speaker);
   const filmId = part ? part.id : mission?.id;
-  useEffect(() => { setShowFilm(playOnOpen.current); playOnOpen.current = false; setFilmError(false); setFilmPlain(false); setDeployAfterFilm(false); }, [filmId]);
-  const briefing = filmId ? briefings[filmId] : undefined;
+  useEffect(() => { setShowFilm(playOnOpen.current && chapter?.film !== false); playOnOpen.current = false; setFilmError(false); setFilmPlain(false); setDeployAfterFilm(false); }, [filmId]);
+  const hasFilm = chapter?.film !== false;
+  const briefing = filmId && hasFilm ? briefings[filmId] : undefined;
   // After a failed film the download is asked for again on the next play (and its memory copy is released), so the
   // "Play briefing & deploy" retry does not reuse the attempt that failed, which would also leave the film paused.
   const filmSrc = useWholeFile(showFilm && briefing && !filmError ? briefing.video : null);
@@ -271,7 +272,7 @@ export function Missions({ game }: { game: Game }) {
                   <p className="cp-intro">{part ? part.intro : chapter!.intro}</p>
                 </div>
               </div>
-              <div className="cp-film">
+              {hasFilm && <div className="cp-film">
                 {briefing && !showFilm
                   ? <button type="button" className="cp-film-card" aria-label={`Watch ${filmName}`} data-sfx-hover onClick={() => { setDeployAfterFilm(false); setShowFilm(true); }}>
                       <img src={briefing.poster} alt="" draggable={false} crossOrigin="anonymous" />
@@ -293,7 +294,7 @@ export function Missions({ game }: { game: Game }) {
                       : briefing && <GameButton variant="ghost" size="sm" icon={<X size={14} />} onClick={() => setShowFilm(false)}>Close</GameButton>}
                   </div>
                 </div>}
-              </div>
+              </div>}
             </>}
 
             {mission && <>
@@ -319,7 +320,7 @@ export function Missions({ game }: { game: Game }) {
           {mission ? <div className="scr-command cp-command">
             <Segmented label="Difficulty" value={difficulty} options={DIFFICULTIES} onChange={setDifficulty} />
             <span className="cp-launch">
-              {chapter && <GameButton size="lg" className="cp-briefing" icon={<Play size={15} aria-hidden="true" />} disabled={!ready} onClick={() => { setFilmError(false); setDeployAfterFilm(true); setShowFilm(true); }}>Play briefing & deploy</GameButton>}
+              {chapter && hasFilm && <GameButton size="lg" className="cp-briefing" icon={<Play size={15} aria-hidden="true" />} disabled={!ready} onClick={() => { setFilmError(false); setDeployAfterFilm(true); setShowFilm(true); }}>Play briefing & deploy</GameButton>}
               <GameButton variant="primary" size="lg" className="scr-cta cp-start" disabled={!ready} onClick={deploy}
                 icon={ready ? <Rocket size={17} aria-hidden="true" /> : <LoaderCircle className="menu-spin" size={17} aria-hidden="true" />}>{ready ? "Start mission" : "Preparing mission…"}</GameButton>
             </span>

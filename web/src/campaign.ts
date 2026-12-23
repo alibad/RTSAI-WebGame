@@ -15,6 +15,9 @@ export interface Chapter {
   status?: "playable" | "coming";
   /** The cast id whose portrait the chapter's card and briefing show. */
   speaker?: string;
+  /** false: the published film shows an earlier version of this chapter, so the page offers only the written briefing
+   * until the film is made again. */
+  film?: boolean;
 }
 export interface Arc { id: string; title: string; premise: string; missions: string[]; /** "Act I" etc. */ act?: string }
 /** A film around the acts, not a mission: the prologue before Act I, the epilogue after the last act. Shown once its

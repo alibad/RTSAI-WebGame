@@ -36,6 +36,7 @@ try{
  }
  for(const def of (progressOnly?[]:catalog)){
   await page.locator(`button[data-chapter="${def.id}"]`).click();
+  if(story.chapters[def.id].film===false){assert.equal(await page.getByRole('button',{name:'Watch story introduction',exact:true}).count(),0);continue;} // its film waits for a new cut
   await page.getByRole('button',{name:'Watch story introduction',exact:true}).click();await movie(def.id);
   if(def.id==='sweet-water')await page.screenshot({path:path.join(out,'campaign.png')});
  }
@@ -98,14 +99,13 @@ try{
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('rtsai.missions.completed')??'{}')['jizan-corridor']==='normal');
  await page.screenshot({path:path.join(out,'native-progress.png')});
  await page.getByRole('button',{name:'Continue to next chapter',exact:true}).click();
- // Hodeidah Lifeline is parked until it is rewritten (owner, 11 Dec 2026), so the next startable chapter is Bab al-Mandab.
- await page.getByRole('heading',{name:'Bab al-Mandab Passage',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Lifeline Road',exact:true}).waitFor();
  assert.match(await page.locator('button[data-chapter="jizan-corridor"]').innerText(),/Completed/);
- await page.getByRole('button',{name:'Start mission',exact:true}).click({timeout:120000});await playing('bab-al-mandab-passage');
+ await page.getByRole('button',{name:'Start mission',exact:true}).click({timeout:120000});await playing('hodeidah-lifeline');
  await page.evaluate(()=>window.game.quit());await setup();
  await page.reload();await setup();
- await page.getByRole('heading',{name:'Bab al-Mandab Passage',exact:true}).waitFor();
- assert.equal(await page.locator('button[data-chapter="bab-al-mandab-passage"]').getAttribute('aria-pressed'),'true');
+ await page.getByRole('heading',{name:'Lifeline Road',exact:true}).waitFor();
+ assert.equal(await page.locator('button[data-chapter="hodeidah-lifeline"]').getAttribute('aria-pressed'),'true');
  assert.match(await page.locator('button[data-chapter="jizan-corridor"]').innerText(),/Completed/);
  assert.equal(errors.length,0,JSON.stringify(errors));
  const report={passed:true,url:base,checkedAt:new Date().toISOString(),films,launches,adviser,videoFailureFallback:!progressOnly,launchAfterFilm:!progressOnly,skipFilm:!progressOnly,nativeProgressFixture:{objective:'survive three seconds (failure case: one-second deadline)',outcomes:['Lost','Won'],lossDoesNotComplete:true,storage:true,nextChapter:true,nextMissionLaunched:true,reload:true,fullCampaignPlaythrough:false},errors};

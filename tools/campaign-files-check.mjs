@@ -39,7 +39,8 @@ const chapters = story.arcs.flatMap((a) => a.missions).filter((id) => story.chap
 const parts = [story.prologue?.id, story.epilogue?.id].filter(Boolean);
 const wanted = []; // { file, why }
 const missing = [];
-for (const id of [...parts, ...chapters]) {
+// A chapter with "film": false plays no film until its new cut is published.
+for (const id of [...parts, ...chapters.filter((c) => story.chapters[c].film !== false)]) {
   if (!listed.has(id)) missing.push({ file: `index.json: no entry "${id}"`, why: parts.includes(id) ? `the ${id} film's card is not shown` : `${id} plays the old bundled film, or none` });
   for (const f of ["briefing.mp4", "briefing.vtt", "poster.webp"]) wanted.push({ file: `${id}/${f}`, why: `${id}: its film` });
 }
@@ -54,7 +55,7 @@ const stale = [...listed].filter((id) => !parts.includes(id) && !story.chapters[
 
 const results = await Promise.all(wanted.map(async (w) => ({ ...w, ok: await has(w.file).catch(() => false) })));
 for (const r of results) if (!r.ok) missing.push({ file: r.file, why: r.why });
-const report = { where, chapters: chapters.length, films: parts.length + chapters.length, files: wanted.length, missing, stale };
+const report = { where, chapters: chapters.length, films: parts.length + chapters.filter((c) => story.chapters[c].film !== false).length, files: wanted.length, missing, stale };
 if (argv.includes("--json")) console.log(JSON.stringify(report, null, 1));
 else {
   console.log(`Campaign files in ${where}: ${chapters.length} chapters, ${parts.length} films around the acts, ${wanted.length} files asked for.`);

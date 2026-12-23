@@ -59,6 +59,242 @@
     "adaptation": "Adapted from the original Red Alert mission for RTS AI units and project terrain."
   },
   {
+    "id": "hodeidah-lifeline",
+    "title": "Lifeline Road",
+    "faction": "yemen",
+    "campaign": "Lines of Hope",
+    "slot": "Tidebreakers",
+    "enemy": "Orion Group",
+    "protect": [
+      "TideConyard"
+    ],
+    "events": [
+      {
+        "id": "opening",
+        "when": {
+          "time": 0
+        },
+        "grant": [
+          {
+            "condition": "sheltered",
+            "actors": [
+              "CoastalClinic",
+              "AidDepot"
+            ]
+          },
+          {
+            "condition": "sweep",
+            "actors": [
+              "SweepCentre"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "intel",
+        "when": {
+          "time": 0
+        },
+        "reveal": [
+          {
+            "at": "FordGun",
+            "radius": 4
+          },
+          {
+            "at": "PassGun",
+            "radius": 4
+          },
+          {
+            "at": "GateGun",
+            "radius": 4
+          }
+        ]
+      },
+      {
+        "id": "swept",
+        "when": {
+          "time": 120
+        },
+        "revoke": [
+          {
+            "condition": "sweep",
+            "actors": [
+              "SweepCentre"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "exposed",
+        "when": {
+          "failed": 1
+        },
+        "delay": 10,
+        "spawn": [
+          {
+            "at": "WestRoad",
+            "to": "CoastRadar",
+            "types": [
+              "htnk",
+              "e2",
+              "e2",
+              "flakt",
+              "htnk",
+              "e2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "raid",
+        "when": {
+          "time": 270
+        },
+        "repeat": 180,
+        "until": "home",
+        "spawn": [
+          {
+            "at": "WestRoad",
+            "to": "CoastRadar",
+            "types": [
+              "e2",
+              "e2",
+              "e2",
+              "htnk"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "delivered",
+        "when": {
+          "objective": 0
+        }
+      },
+      {
+        "id": "closed-pass",
+        "when": {
+          "event": "delivered"
+        },
+        "spawn": [
+          {
+            "at": "NorthRoad",
+            "to": "PassRoad",
+            "types": [
+              "e2",
+              "htnk",
+              "e2",
+              "flakt",
+              "e2"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "closed-ford",
+        "when": {
+          "event": "delivered"
+        },
+        "spawn": [
+          {
+            "at": "EastRoad",
+            "to": "FordRoad",
+            "types": [
+              "e2",
+              "htnk",
+              "e2",
+              "e2",
+              "ttnk"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "evacuation",
+        "when": {
+          "event": "delivered"
+        },
+        "delay": 45
+      },
+      {
+        "id": "home",
+        "when": {
+          "objective": 2
+        }
+      }
+    ],
+    "briefing": "Captain Nabil Haidar. The supplies have reached the port, and the towns inland are waiting for them. A contractor called Orion Group has closed the road in three places. Its crews carry no markings, and nobody will say who hired them.\n\nOrion does not fire on the convoys. It stops them, and sells the picture of an empty road. A truck halts when an Orion unit or gun is near it and drives on once the road is clear. Clear the three roadblocks and bring at least two trucks to the aid point within twelve minutes, while the medicine is still cold. Then families are coming back the other way: Orion will close the road again, and the port shuts at nightfall, twenty-two minutes from now.\n\nA surveillance sweep will search the marked ring round the coast radar at two minutes. Have your mobile force out of it by then, or a strike column will know where you are. Raiders will come for the radar from the west. If the construction yard, the radar or Port Control falls, the operation fails.\n\nThis coast, its port and everyone on it are fictional.",
+    "adaptation": "An original RTS AI chapter on the terrain of the first Red Sea missions, with a new coast, road and actors.",
+    "objectives": [
+      {
+        "text": "Deliver relief supplies inland before the medicine warms.",
+        "kind": "escort",
+        "targets": [],
+        "entry": "PortEntry",
+        "route": [
+          "PortGate",
+          "ShoreRoad",
+          "FordRoad",
+          "HillRoad",
+          "PassRoad",
+          "GateRoad",
+          "AidPoint"
+        ],
+        "count": 2,
+        "hold": 6,
+        "limit": 720
+      },
+      {
+        "text": "Move the mobile force out of the marked surveillance zone before the sweep.",
+        "kind": "disperse",
+        "targets": [],
+        "target": "SweepCentre",
+        "radius": 10,
+        "area": [
+          25,
+          40,
+          41,
+          70
+        ],
+        "seconds": 120,
+        "allowed": 1,
+        "secondary": true
+      },
+      {
+        "text": "Protect the evacuation convoy on its return to port before nightfall.",
+        "kind": "escort",
+        "targets": [],
+        "entry": "AidPoint",
+        "route": [
+          "GateRoad",
+          "PassRoad",
+          "HillRoad",
+          "FordRoad",
+          "ShoreRoad",
+          "PortGate",
+          "PortEntry"
+        ],
+        "count": 2,
+        "hold": 6,
+        "limit": 1320,
+        "requires": [
+          0
+        ],
+        "after": [
+          "evacuation"
+        ]
+      },
+      {
+        "text": "Keep the coast radar and Port Control standing.",
+        "kind": "protect",
+        "targets": [
+          "CoastRadar",
+          "PortControl"
+        ]
+      }
+    ]
+  },
+  {
     "id": "straits-shield",
     "source": "turkey-faction/straits-shield",
     "faction": "turkey",

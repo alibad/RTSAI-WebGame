@@ -1,7 +1,7 @@
 MapFormat: 12
 RequiresMod: rtsai
-Title: 02: Hodeidah Lifeline
-Author: RTS AI — browser adaptation
+Title: 02: Lifeline Road
+Author: RTS AI — Lines of Hope
 Tileset: TEMPERATE
 MapSize: 96,96
 Bounds: 1,1,94,94
@@ -9,8 +9,8 @@ Visibility: MissionSelector
 Categories: Campaign
 LockPreview: True
 Players:
-	PlayerReference@Yemen:
-		Name: Yemen
+	PlayerReference@Tidebreakers:
+		Name: Tidebreakers
 		AllowBots: False
 		Playable: True
 		Required: True
@@ -20,159 +20,203 @@ Players:
 		Color: 8F7A45
 		LockSpawn: True
 		LockTeam: True
-		Allies: Civilians
-		Enemies: Saudi Arabia
-	PlayerReference@Saudi:
-		Name: Saudi Arabia
-		Faction: saudi
-		Color: D6B566
-		Enemies: Yemen, Civilians
-	PlayerReference@Civilians:
-		Name: Civilians
-		Faction: china
-		Color: 76AFC4
-		Allies: Yemen
-		Enemies: Saudi Arabia
+		Enemies: Orion Group
+	PlayerReference@Orion:
+		Name: Orion Group
+		Faction: russia
+		Color: 545D66
+		Enemies: Tidebreakers
 	PlayerReference@Neutral:
 		Name: Neutral
 		OwnsWorld: True
 		NonCombatant: True
 		Faction: china
+	PlayerReference@Civilians:
+		Name: Civilians
+		NonCombatant: True
+		Faction: yemen
+		Color: D8D2C4
 Actors:
-	YemenConyard: nacnst
-		Location: 60,16
-		Owner: Yemen
-	YemenRefinery: narefn
-		Location: 79,-2
-		Owner: Yemen
-	YemenPower1: napowr
-		Location: 66,9
-		Owner: Yemen
-	YemenPower2: napowr
-		Location: 69,6
-		Owner: Yemen
-	YemenBarracks: nahand
-		Location: 68,11
-		Owner: Yemen
-	YemenWarFactory: naweap
-		Location: 73,3
-		Owner: Yemen
-	YemenAirfield: naradr
-		Location: 79,-6
-		Owner: Yemen
-	YemenRadar: naradr
-		Location: 67,0
-		Owner: Yemen
-	YemenTechCenter: natech
-		Location: 55,14
-		Owner: Yemen
-	PortControl: caoutp
-		Location: 56,26
-		Owner: Yemen
-	FisheriesDepot: cahosp
-		Location: 60,22
-		Owner: Yemen
-	CoastalClinic: cahosp
-		Location: 65,19
-		Owner: Civilians
-	InlandDistribution: caoutp
-		Location: 87,-72
-		Owner: Civilians
-	LauncherOne: r2ymlr
-		Location: 62,8
-		Owner: Yemen
-		Facing: 128
-	LauncherTwo: r2ymlr
-		Location: 64,5
-		Owner: Yemen
-		Facing: 128
-	TechnicalOne: r2technical
-		Location: 66,4
-		Owner: Yemen
-		Facing: 128
-	TechnicalTwo: r2technical
-		Location: 68,1
-		Owner: Yemen
-		Facing: 128
-	DroneOne: r2samad
-		Location: 75,-5
-		Owner: Yemen
-		Facing: 128
-	DroneTwo: r2samad
-		Location: 77,-8
-		Owner: Yemen
-		Facing: 128
-	YemenRifle1: r2ymr
-		Location: 62,11
-		Owner: Yemen
-	YemenRifle2: r2ymr
-		Location: 62,11
-		Owner: Yemen
-	YemenRocket1: r2yrpg
-		Location: 64,9
-		Owner: Yemen
-	YemenDroneSpotter: r2yspot
-		Location: 62,10
-		Owner: Yemen
-	SaudiRadar: gaairc
-		Location: 86,-66
-		Owner: Saudi Arabia
-	SaudiAirDefense: r2sads
-		Location: 84,-62
-		Owner: Saudi Arabia
-		Facing: 640
-	SaudiTank: r2m1a2s
-		Location: 92,-69
-		Owner: Saudi Arabia
-		Facing: 640
 	PortEntry: waypoint
-		Location: 56,30
 		Owner: Neutral
-	PortRally: waypoint
-		Location: 64,10
+		Location: 46,34
+	PortGate: waypoint
 		Owner: Neutral
-	ReliefOne: waypoint
-		Location: 71,-10
+		Location: 64,16
+	ShoreRoad: waypoint
 		Owner: Neutral
-	ReliefTwo: waypoint
-		Location: 77,-28
+		Location: 84,-5
+	FordRoad: waypoint
 		Owner: Neutral
-	ReliefThree: waypoint
-		Location: 82,-45
+		Location: 90,-23
+	HillRoad: waypoint
 		Owner: Neutral
-	DistributionGate: waypoint
-		Location: 85,-60
+		Location: 90,-38
+	PassRoad: waypoint
 		Owner: Neutral
-	ReliefExit: waypoint
-		Location: 90,-78
+		Location: 86,-48
+	GateRoad: waypoint
 		Owner: Neutral
-	EvacEntry: waypoint
-		Location: 90,-78
+		Location: 88,-63
+	AidPoint: waypoint
 		Owner: Neutral
-	EvacExit: waypoint
-		Location: 56,30
-		Owner: Neutral
-	NorthEntry: waypoint
-		Location: 53,-51
-		Owner: Neutral
-	EastEntry: waypoint
-		Location: 117,-70
-		Owner: Neutral
-	WestEntry: waypoint
-		Location: 26,22
-		Owner: Neutral
-	SweepCameraOne: waypoint
-		Location: 61,7
-		Owner: Neutral
-	SweepCameraTwo: waypoint
-		Location: 73,1
-		Owner: Neutral
-	PortCamera: waypoint
-		Location: 61,15
-		Owner: Neutral
+		Location: 92,-79
 	MissionSpawn: mpspawn
 		Owner: Neutral
-		Location: 60,16
+		Location: 59,11
+	TideConyard: nacnst
+		Owner: Tidebreakers
+		Location: 54,14
+	CoastRadar: naradr
+		Owner: Tidebreakers
+		Location: 63,-4
+	PortControl: natech
+		Owner: Tidebreakers
+		Location: 48,24
+	TidePowerOne: napowr
+		Owner: Tidebreakers
+		Location: 62,10
+	TidePowerTwo: napowr
+		Owner: Tidebreakers
+		Location: 50,10
+	TidePowerThree: napowr
+		Owner: Tidebreakers
+		Location: 47,15
+	TideBarracks: nahand
+		Owner: Tidebreakers
+		Location: 57,6
+	TideFactory: naweap
+		Owner: Tidebreakers
+		Location: 69,-1
+	TideRefinery: narefn
+		Owner: Tidebreakers
+		Location: 77,-6
+	TideBunkerNorth: r2ybunker
+		Owner: Tidebreakers
+		Location: 53,-1
+	TideBunkerEast: r2ybunker
+		Owner: Tidebreakers
+		Location: 70,-10
+	RadarBunkerWest: r2ybunker
+		Owner: Tidebreakers
+		Location: 58,-1
+	RadarBunkerNorth: r2ybunker
+		Owner: Tidebreakers
+		Location: 60,1
+	Haidar0: r2technical
+		Owner: Tidebreakers
+		Location: 55,-5
+	Haidar1: r2technical
+		Owner: Tidebreakers
+		Location: 57,-6
+	Haidar2: r2technical
+		Owner: Tidebreakers
+		Location: 57,-7
+	Haidar3: r2ytechrr
+		Owner: Tidebreakers
+		Location: 59,-8
+	Haidar4: r2ytechrr
+		Owner: Tidebreakers
+		Location: 59,-9
+	Haidar5: r2ymlr
+		Owner: Tidebreakers
+		Location: 61,-10
+	Haidar6: r2ymlr
+		Owner: Tidebreakers
+		Location: 57,-4
+	Haidar7: r2ymr
+		Owner: Tidebreakers
+		Location: 58,-4
+	Haidar8: r2ymr
+		Owner: Tidebreakers
+		Location: 59,-6
+	Haidar9: r2ymr
+		Owner: Tidebreakers
+		Location: 60,-6
+	Haidar10: r2ymr
+		Owner: Tidebreakers
+		Location: 61,-8
+	Haidar11: r2ymr
+		Owner: Tidebreakers
+		Location: 62,-8
+	Haidar12: r2yrpg
+		Owner: Tidebreakers
+		Location: 58,-2
+	Haidar13: r2yrpg
+		Owner: Tidebreakers
+		Location: 60,-3
+	Haidar14: r2yrpg
+		Owner: Tidebreakers
+		Location: 60,-4
+	Haidar15: r2yrpg
+		Owner: Tidebreakers
+		Location: 62,-5
+	Haidar16: r2yspot
+		Owner: Tidebreakers
+		Location: 62,-6
+	SweepCentre: waypoint
+		Owner: Neutral
+		Location: 61,-6
+	CoastalClinic: cahosp
+		Owner: Civilians
+		Location: 42,25
+	AidDepot: nadept
+		Owner: Civilians
+		Location: 96,-79
+	FordGun: nalasr
+		Owner: Orion Group
+		Location: 89,-25
+	FordGunGuard0: e2
+		Owner: Orion Group
+		Location: 86,-24
+	FordGunGuard1: e2
+		Owner: Orion Group
+		Location: 92,-26
+	FordGunGuard2: e2
+		Owner: Orion Group
+		Location: 92,-23
+	PassGun: nalasr
+		Owner: Orion Group
+		Location: 89,-49
+	PassGunGuard0: e2
+		Owner: Orion Group
+		Location: 86,-49
+	PassGunGuard1: e2
+		Owner: Orion Group
+		Location: 92,-48
+	PassGunGuard2: flakt
+		Owner: Orion Group
+		Location: 90,-52
+	PassGunGuard3: htnk
+		Owner: Orion Group
+		Location: 88,-45
+	GateGun: nalasr
+		Owner: Orion Group
+		Location: 91,-64
+	GateGunGuard0: e2
+		Owner: Orion Group
+		Location: 87,-64
+	GateGunGuard1: e2
+		Owner: Orion Group
+		Location: 94,-64
+	GateGunGuard2: flakt
+		Owner: Orion Group
+		Location: 89,-60
+	GateGunGuard3: htnk
+		Owner: Orion Group
+		Location: 91,-68
+	GateGunGuard4: e2
+		Owner: Orion Group
+		Location: 94,-61
+	NorthRoad: waypoint
+		Owner: Neutral
+		Location: 58,-55
+	WestRoad: waypoint
+		Owner: Neutral
+		Location: 16,10
+	EastRoad: waypoint
+		Owner: Neutral
+		Location: 112,-72
 Rules:
 	World:
 		-SpawnStartingUnits:
@@ -180,3 +224,37 @@ Rules:
 		-StartGameNotification:
 	Player:
 		-ConquestVictoryConditions:
+	sapc:
+		Mobile:
+			Speed: 60
+		DamageMultiplier@sheltered:
+			Modifier: 0
+		Buildable:
+			Prerequisites: ~disabled
+	cahosp:
+		ExternalCondition@sheltered:
+			Condition: sheltered
+		DamageMultiplier@sheltered:
+			Modifier: 0
+			RequiresCondition: sheltered
+	nadept:
+		ExternalCondition@sheltered:
+			Condition: sheltered
+		DamageMultiplier@sheltered:
+			Modifier: 0
+			RequiresCondition: sheltered
+	naradr:
+		Health:
+			HP: 3000
+	waypoint:
+		ExternalCondition@sweep:
+			Condition: sweep
+		WithRangeCircle@sweep:
+			Range: 10c0
+			Visible: Always
+			ValidRelationships: Ally, Neutral, Enemy
+			Color: FF3A2AF0
+			Width: 3
+			BorderColor: 00000080
+			BorderWidth: 5
+			RequiresCondition: sweep

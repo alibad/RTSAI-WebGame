@@ -20,6 +20,7 @@ static class Scripted
 		"boarding" => new Boarding(world, human, named).Tick,
 		"finale" => new Finale(world, human, named).Tick,
 		"water" => new Water(world, human, named).Tick,
+		"road" => new Road(world, human, named).Tick,
 		"verify" => new Verify(world, human, named, careless: false).Tick,
 		"careless" => new Verify(world, human, named, careless: true).Tick,
 		_ => null,
@@ -212,6 +213,54 @@ static class Scripted
 					Next(i, "generators down: everyone back to hold the control room");
 					break;
 			}
+		}
+	}
+
+	/// <summary>Lifeline Road: trains guntrucks and rifles all the time, keeps six units by the coast radar for the raids, and takes
+	/// the roadblocks in order once the column is strong enough. After the delivery the column goes back down the road
+	/// and clears whatever Orion has put on it.</summary>
+	sealed class Road
+	{
+		readonly World world; readonly Player human; readonly Dictionary<string, Actor> named;
+		static readonly string[] Outbound = ["FordGun", "PassGun", "GateGun"];
+		static readonly string[] Homeward = ["PassRoad", "FordRoad", "ShoreRoad"];
+		readonly HashSet<uint> column = [];
+		string[] legs = Outbound;
+		int leg, started;
+		bool home;
+
+		public Road(World world, Player human, Dictionary<string, Actor> named) { this.world = world; this.human = human; this.named = named; }
+
+		Actor[] Fighters => world.Actors.Where(a => Alive(a) && a.Owner == human && a.TraitOrDefault<Mobile>() != null
+			&& a.TraitsImplementing<AttackBase>().Any() && a.Info.Name != "harv").ToArray();
+
+		public void Tick(int i)
+		{
+			if (i == 0)
+				foreach (var a in Fighters) { column.Add(a.ActorID); Issue("AttackMove", a, Target.FromCell(world, named["ShoreRoad"].Location)); }
+			if (i % (25 * 20) == 0)
+			{
+				Ui.Command("{\"cmd\":\"produce\",\"queue\":\"Vehicle\",\"item\":\"r2ytechrr\",\"count\":2}");
+				Ui.Command("{\"cmd\":\"produce\",\"queue\":\"Infantry\",\"item\":\"r2yrpg\",\"count\":2}");
+			}
+			if (i % 250 != 0 || i < 25 * 45) return;
+			var yard = named["TideConyard"].CenterPosition;
+			foreach (var a in Fighters.Where(a => !column.Contains(a.ActorID)).OrderBy(a => Dist2(a.CenterPosition, yard)).Skip(6)) column.Add(a.ActorID);
+			var radar = named["CoastRadar"];
+			// The radar stands inside the ring: nobody goes near it before the sweep has passed.
+			if (i > 25 * 125)
+				foreach (var a in Fighters.Where(a => !column.Contains(a.ActorID) && a.IsIdle && Dist2(a.CenterPosition, radar.CenterPosition) > 6L * 6 * 1024 * 1024))
+					Issue("AttackMove", a, Target.FromCell(world, radar.Location));
+			if (!home && Missions.FiredEvents.Contains("delivered")) { home = true; legs = Homeward; leg = 0; started = i; Log(world, "turns back down the road"); }
+			if (leg >= legs.Length) { if (home) { leg = 0; started = i; } return; }
+			var goal = named[legs[leg]];
+			var army = Fighters.Where(a => column.Contains(a.ActorID)).ToArray();
+			if (army.Length < 14 && i - started < 25 * 75) return;
+			var site = goal.CenterPosition;
+			var blocked = Enemies(world, human).Any(e => e.TraitsImplementing<AttackBase>().Any() && Dist2(e.CenterPosition, site) < 9L * 9 * 1024 * 1024);
+			var near = army.Count(a => Dist2(a.CenterPosition, site) < 9L * 9 * 1024 * 1024);
+			if (!blocked && near * 3 >= army.Length && army.Length > 0) { Log(world, $"{legs[leg]} clear, {army.Length} units"); leg++; started = i; return; }
+			foreach (var a in army) Issue("AttackMove", a, Target.FromCell(world, goal.Location));
 		}
 	}
 
