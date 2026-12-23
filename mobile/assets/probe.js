@@ -49,6 +49,9 @@
             const sample = {
               t: s, fps: p.fps, frameMs: p.frameMs, simTickMs: p.simTickMs, tps: p.tps, lateTicks: p.lateTicks,
               wasmMB: Math.round(window.__stats?.wasmMB ?? 0), managedMB: Math.round(window.__stats?.managedMB ?? 0),
+              // What the WASM memory holds: the GC heap, the sprite sheets kept on the engine's side, and the gaps.
+              heapMB: Math.round(window.__stats?.heapSizeMB ?? 0), textureMB: Math.round(window.__stats?.textureMB ?? 0),
+              fragmentedMB: Math.round(window.__stats?.fragmentedMB ?? 0),
               tick: window.game.client.cur?.header.tick ?? 0, actors: window.game.client.cur?.actors.length ?? 0,
             };
             r.samples.push(sample);

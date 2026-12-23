@@ -70,7 +70,8 @@ class BenchmarkRun {
 }
 
 class ScenarioSummary {
-  ScenarioSummary(this.name, {this.medianFps, this.lowFps, this.medianTickMs, this.peakWasmMB, this.lateTicks, this.startMs, this.error});
+  ScenarioSummary(this.name,
+      {this.medianFps, this.lowFps, this.medianTickMs, this.peakWasmMB, this.lateTicks, this.startMs, this.error, this.memory = const {}});
 
   factory ScenarioSummary.from(Map<String, dynamic> r) {
     final samples = (r['samples'] as List? ?? const []).cast<Map>();
@@ -81,6 +82,14 @@ class ScenarioSummary {
     double? pct(List<double> v, double p) => v.isEmpty ? null : v[(v.length * p).floor().clamp(0, v.length - 1)];
     final wasm = samples.map((s) => s['wasmMB']).whereType<num>();
     final late = steady.map((s) => s['lateTicks']).whereType<num>();
+    double? peak(String k) {
+      final v = samples.map((s) => s[k]).whereType<num>();
+      return v.isEmpty ? null : v.reduce((a, b) => a > b ? a : b).toDouble();
+    }
+    final memory = {
+      for (final k in ['managedMB', 'heapMB', 'textureMB', 'fragmentedMB'])
+        if (peak(k) != null) k: peak(k)!,
+    };
     return ScenarioSummary(
       r['scenario'] as String? ?? '?',
       medianFps: median(col('fps')),
@@ -90,12 +99,16 @@ class ScenarioSummary {
       lateTicks: late.isEmpty ? null : late.last.toDouble(),
       startMs: (r['startMs'] as num?)?.toDouble(),
       error: r['error'] as String?,
+      memory: memory,
     );
   }
 
   final String name;
   final double? medianFps, lowFps, medianTickMs, peakWasmMB, lateTicks, startMs;
   final String? error;
+
+  /// Peaks of what makes up the WASM memory (managed objects, GC heap, sprite sheets, fragmentation), in MB.
+  final Map<String, double> memory;
 
   /// Rough verdict against the plan's phone budget: 30+ fps, ticks well inside the 40 ms beat, under 300 MB of WASM.
   String get verdict {
@@ -108,6 +121,6 @@ class ScenarioSummary {
 
   Map<String, dynamic> toJson() => {
         'scenario': name, 'medianFps': medianFps, 'lowFps': lowFps, 'medianTickMs': medianTickMs,
-        'peakWasmMB': peakWasmMB, 'lateTicks': lateTicks, 'startMs': startMs, 'error': error, 'verdict': verdict,
+        'peakWasmMB': peakWasmMB, 'lateTicks': lateTicks, 'startMs': startMs, 'error': error, 'verdict': verdict, 'memory': memory,
       };
 }
