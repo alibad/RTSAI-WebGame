@@ -21,8 +21,6 @@
   "r2ukfpv|0|r2hzfpvlink|sound": "open: the same FPV link the Lebanon spotter uses (r2hzfpv, open since 20 Nov); no designator, laser or beep sound exists in the project audio",
   "r2usf47|0|r2usf47strike|noBlastAtShooter": "open: at point-blank (1.4 cells, side-on) the F-47's first missile bursts under the jet without damage, then its next two hit; every other range and angle is clean (22 Dec 2026)",
   "r2yildirim|0|r2howitzer|hitsMoving": "RA2's own: its artillery shell (Ballistic: Arcing, no ROT) lands where the target was when fired",
-  "tany|0|doublepistols|damage": "open: the owner's design call (21 Dec 2026). Her pistols (MP5 base, Versus Heavy 0) do nothing to a tank; RA2's HollowPoint does 1% to armour, so near-zero is RA2's look too. Left unchanged until the owner picks",
-  "tany|2|doublepistolse|damage": "open: the owner's design call (21 Dec 2026). Her pistols (MP5 base, Versus Heavy 0) do nothing to a tank; RA2's HollowPoint does 1% to armour, so near-zero is RA2's look too. Left unchanged until the owner picks",
   "zep|0|ea-retail-blimpbomb|hits": "RA2's own: BlimpBombP is Vertical=yes and BlimpBomb fires from Range=1.5 with CellRangefinding, so the bomb drops straight down up to 1.5 cells off; its 2-cell blast still reaches the target",
   "zep|2|ea-retail-blimpbombe|hits": "RA2's own: BlimpBombP is Vertical=yes and BlimpBomb fires from Range=1.5 with CellRangefinding, so the bomb drops straight down up to 1.5 cells off; its 2-cell blast still reaches the target"
  }
