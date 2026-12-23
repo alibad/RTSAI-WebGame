@@ -70,6 +70,21 @@ grow to about 200 MB of objects between full collections during play, and long r
 476 MB. A lower limit (128m) kept skirmishes at 331 MB but made the battle's ticks about 40% slower, so the default
 stays. `?gc=` overrides it.
 
+The phone app's bundled game does use 128m (`mobile/lib/main.dart`). iPhone simulator on an M5 Max, 23 December 2026,
+60 s each, peak WASM MB / median tick ms. The skirmish is the first match after launch in every run (6 runs at 200m, 8
+at 128m, 6 at 96m); the battles ran alone in a fresh launch (one run of battle-originals, two of battle-200 per limit):
+
+| Scenario | 200m | 128m | 96m |
+|---|---|---|---|
+| skirmish-public | 397-406 in all 6 / 2.0-2.1 | 338-339 in 6 of 8, else 397 / 2.0-2.2 | 338-339 in 4 of 6, else 397 / 2.1-2.2 |
+| battle-originals | 476 / 2.9 | 476 / 3.0 | 476 / 2.8 |
+| battle-200 | 476, 476 / 6.0 | 476, 476 / 5.8-5.9 | 476, 476 / 6.0-6.1 |
+
+The memory grows in steps of about 20% (338, 397-406, 476-487, 571-584), so a limit only helps when it avoids a whole
+step. The battles hold about 235 MB of managed objects at their peak at any of these limits, so they need less live data
+or a smaller growth step, not a lower limit. The 40% slower battle ticks at 128m seen earlier did not appear here;
+tick times on a real phone are still to be measured.
+
 ## Garbage per tick
 
 Every byte a tick allocates is collected later. In the worker that collection pauses the tick. So the less garbage a

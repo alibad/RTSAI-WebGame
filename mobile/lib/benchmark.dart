@@ -8,7 +8,12 @@ import 'package:path_provider/path_provider.dart';
 
 /// The scenarios the benchmark plays, from the repository's scenarios/ (copied into assets/scenarios/):
 /// a 1v1 skirmish against the normal bot, the original-art battle, and the 200-unit battle as the stress case.
-const benchmarkScenarios = ['skirmish-public', 'battle-originals', 'battle-200'];
+const allScenarios = ['skirmish-public', 'battle-originals', 'battle-200'];
+
+/// One scenario alone (`--dart-define=RTSAI_SCENARIO=battle-200`): WebAssembly memory never shrinks, so in a run of all
+/// three the later figures include what the earlier matches left.
+const onlyScenario = String.fromEnvironment('RTSAI_SCENARIO');
+const benchmarkScenarios = onlyScenario == '' ? allScenarios : [onlyScenario];
 const benchmarkSeconds = 60;
 
 Future<List<Map<String, dynamic>>> loadScenarios() async => [

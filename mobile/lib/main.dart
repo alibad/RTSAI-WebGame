@@ -17,15 +17,19 @@ import 'game_view.dart';
 /// and prints `RTSAI_RESULT <json>` to the console when it ends, for a test driven from a Mac's terminal.
 const autotest = String.fromEnvironment('RTSAI_AUTOTEST');
 
-/// The garbage collector's settings for the game (`--dart-define=RTSAI_GC=soft-heap-limit=128m`), passed to the page
-/// as its `?gc=`. The page's default is soft-heap-limit=200m: the heap may fill 200 MB between full collections, and
-/// WebAssembly memory never shrinks, so that is most of the footprint beyond the game's live objects. A lower limit
-/// saves memory and costs tick time in big battles (docs/PERFORMANCE.md). Unset: the page's default.
+/// The garbage collector's settings for the game (`--dart-define=RTSAI_GC=soft-heap-limit=200m`), passed to the page
+/// as its `?gc=`. The page's own default is soft-heap-limit=200m: the heap may fill 200 MB between full collections,
+/// and WebAssembly memory never shrinks. Unset, the bundled game uses [bundledGc] and other sources the page's default.
 const gcParams = String.fromEnvironment('RTSAI_GC');
 
-(Uri, String) withGc(Uri url, String label) => gcParams.isEmpty
-    ? (url, label)
-    : (url.replace(queryParameters: {...url.queryParameters, 'gc': gcParams}), '$label, gc $gcParams');
+/// Measured in the iPhone simulator (docs/PERFORMANCE.md): a skirmish peaks at about 340 MB instead of 400 in most
+/// runs, with the same tick times. 96m saved nothing more, and neither changes the big battles.
+const bundledGc = 'soft-heap-limit=128m';
+
+(Uri, String) withGc(Uri url, String label, {bool bundled = false, String gc = gcParams}) {
+  final value = gc.isEmpty && bundled ? bundledGc : gc;
+  return value.isEmpty ? (url, label) : (url.replace(queryParameters: {...url.queryParameters, 'gc': value}), '$label, gc $value');
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -93,7 +97,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<(Uri, String)> _target() async {
     final (url, label) = await _source0();
-    return withGc(url, label);
+    return withGc(url, label, bundled: _source == Source.bundled);
   }
 
   Future<(Uri, String)> _source0() async {

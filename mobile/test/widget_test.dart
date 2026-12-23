@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rtsai_mobile/benchmark.dart';
 import 'package:rtsai_mobile/game_server.dart';
+import 'package:rtsai_mobile/main.dart';
 
 const headers = '''/*
   Cross-Origin-Opener-Policy: same-origin
@@ -72,18 +73,28 @@ void main() {
     }
   });
 
+  test('the bundled game gets the phone garbage collector limit unless told otherwise', () {
+    final url = Uri.parse('http://127.0.0.1:1/?profile=public');
+    expect(withGc(url, 'bundled', bundled: true).$1.queryParameters, {'profile': 'public', 'gc': bundledGc});
+    expect(withGc(url, 'bundled', bundled: true, gc: 'soft-heap-limit=200m').$1.queryParameters['gc'], 'soft-heap-limit=200m');
+    expect(withGc(url, 'live').$1, url);
+  });
+
   test('the page keeps one address across launches, and still starts when the port is taken', () async {
     final dir = await Directory.systemTemp.createTemp('rtsai');
     addTearDown(() => dir.delete(recursive: true));
+    // A free port, not homePort: the app running in a simulator on this Mac holds that one.
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = probe.port;
+    await probe.close();
     final first = GameServer(dir);
-    final port = (await first.start()).port;
-    expect(port, GameServer.homePort);
+    expect((await first.start(port: port)).port, port);
     final second = GameServer(dir);
-    expect((await second.start()).port, isNot(port));
+    expect((await second.start(port: port)).port, isNot(port));
     await second.stop();
     await first.stop();
     final again = GameServer(dir);
-    expect((await again.start()).port, port);
+    expect((await again.start(port: port)).port, port);
     await again.stop();
   });
 
