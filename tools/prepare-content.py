@@ -164,9 +164,10 @@ CAMPAIGNS = [
                                route=['ConvoyRally','CorridorOne','CorridorTwo','CorridorThree','PortGate','ConvoyExit'],requires=[0,1],count=2),
                      objective('Keep the port depot and desalination plant intact.','protect',['PortDepot','Desalination'],secondary=True)]),
     # Terrain only: Lights in the Water and Lifeline Road (the chapter that replaced the old Hodeidah operation under
-    # the same id, 23 Dec 2026) paint their coast over it. Its actors and objectives are not used.
+    # the same id, 23 Dec 2026) paint their coast over it. The folder's own actors and script are the Classic pack's
+    # version of Lifeline Road and are not used here.
     dict(id='hodeidah-lifeline',source='red-sea-2026/hodeidah-lifeline',faction='yemen',campaign='Red Sea',terrain=True,
-         title='Hodeidah Lifeline',enemy='Saudi Arabia',protect=[],objectives=[]),
+         title='Lifeline Road',enemy='Orion Group',protect=[],objectives=[]),
     dict(id='straits-shield',source='turkey-faction/straits-shield',faction='turkey',campaign='Combined Arms',
          title='Straits Shield',enemy='Orion Group',protect=['TurkeyConyard'],
          objectives=[objective('Build the land, air, technology, repair and naval production network.','build',
@@ -232,6 +233,9 @@ def missions():
             p.pop('Bot',None)
             if p.get('Faction',node())['value'] in ('allies','soviets'): p['Faction']=node('china' if p['Faction']['value']=='allies' else 'iran')
         actors=original['Actors']['children']
+        # A terrain-only source keeps just its construction yard, which places the spawn below.
+        if mission.get('terrain'):
+            for name in [n for n,a in actors.items() if a['value']!='fact']: del actors[name]
         convert={'fact':'gacnst','proc':'garefn','apwr':'gapowr','powr':'gapowr','tent':'gapile','barr':'nahand',
                  'weap':'gaweap','dome':'gaairc','atek':'gatech','stek':'natech','fix':'gadept','hpad':'gaairc','afld':'gaairc',
                  'fcom':'caoutp','hosp':'cahosp','miss':'caoutp','mrj':'r2spectrum','3tnk':'htnk','v2rl':'r2ymlr',
