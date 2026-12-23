@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rtsai_mobile/hud/game_state.dart';
 import 'package:rtsai_mobile/hud/hud.dart';
+import 'package:rtsai_mobile/hud/minimap.dart';
+import 'package:rtsai_mobile/hud/objectives.dart';
 import 'package:rtsai_mobile/hud/wheel.dart';
 import 'package:rtsai_mobile/hud/wheel_tree.dart';
 
@@ -61,7 +63,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final sent = <Map<String, Object?>>[];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: GameState.fromJson(sample()), icons: IconCache(), run: sent.add))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: GameState.fromJson(sample()), icons: IconCache(), run: sent.add, minimap: MinimapPicture()))));
     expect(find.byType(CommandWheel), findsNothing);
     await tester.tap(find.byType(Listener).last);
     await tester.pumpAndSettle();
@@ -95,7 +97,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final sent = <Map<String, Object?>>[];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: GameState.fromJson(sample()), icons: IconCache(), run: sent.add))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: GameState.fromJson(sample()), icons: IconCache(), run: sent.add, minimap: MinimapPicture()))));
     final button = tester.getCenter(find.byType(Listener).last);
     final gesture = await tester.startGesture(button);
     await tester.pump();
@@ -110,5 +112,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(sent, [{'do': 'power', 'key': 'strike'}]);
     expect(find.byType(CommandWheel), findsNothing);
+  });
+
+  test('minimap frame, radar and objectives parse', () {
+    final s = GameState.fromJson({...sample(), 'radar': true, 'view': [0.1, 0.2, 0.5, 0.6],
+      'goals': [
+        {'text': 'Hold the bridge', 'status': 'complete', 'secondary': false, 'progress': ''},
+        {'text': 'Destroy the base', 'status': 'active', 'secondary': false, 'progress': '2/5'},
+        {'text': 'Save the scientist', 'status': 'failed', 'secondary': true, 'progress': ''},
+      ]});
+    expect(s.radar, isTrue);
+    expect(s.view, const Rect.fromLTRB(0.1, 0.2, 0.5, 0.6));
+    expect(s.goals.map((g) => g.status), ['complete', 'active', 'failed']);
+    expect(minimapSize(2, 136), const Size(136, 68));
+    expect(minimapSize(0.5, 136), const Size(68, 136));
+  });
+
+  testWidgets('dragging the minimap moves the camera; holding it sends the selection', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sent = <Map<String, Object?>>[];
+    final state = GameState.fromJson({...sample(), 'radar': false});
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: Minimap(state: state, picture: MinimapPicture(), run: sent.add)))));
+    expect(find.text('Radar offline'), findsOneWidget);
+    await tester.tap(find.text('Radar offline'));
+    expect(sent, isEmpty, reason: 'no radar, no camera jumps');
+
+    final online = GameState.fromJson({...sample(), 'radar': true});
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: Minimap(state: online, picture: MinimapPicture(), run: sent.add)))));
+    final box = tester.getRect(find.byType(Container).first);
+    await tester.tapAt(box.topLeft + const Offset(3 + 34, 3 + 68));
+    await tester.pump();
+    expect(sent.first['do'], 'lookAt');
+    expect((sent.first['x'] as double), closeTo(.25, .01));
+    expect((sent.first['y'] as double), closeTo(.5, .01));
+    sent.clear();
+    await tester.longPressAt(box.center);
+    await tester.pump();
+    expect(sent.last['do'], 'orderAt');
+  });
+
+  testWidgets('objectives open into the list', (tester) async {
+    final goals = GameState.fromJson({...sample(), 'goals': [
+      {'text': 'Hold the bridge', 'status': 'complete', 'secondary': false},
+      {'text': 'Destroy the base', 'status': 'active', 'secondary': false, 'progress': '2/5'},
+    ]}).goals;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: ObjectivesChip(goals: goals, width: 400)))));
+    expect(find.text('Objectives 1/2'), findsOneWidget);
+    await tester.tap(find.text('Objectives 1/2'));
+    await tester.pump();
+    expect(find.text('Destroy the base (2/5)'), findsOneWidget);
   });
 }

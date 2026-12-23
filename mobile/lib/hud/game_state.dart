@@ -52,10 +52,21 @@ class SupportPower {
   final double charge;
 }
 
+class Objective {
+  Objective(Map m)
+      : text = m['text'] as String? ?? '',
+        status = m['status'] as String? ?? 'active',
+        secondary = m['secondary'] == true,
+        progress = m['progress'] as String? ?? '';
+  final String text, status, progress;
+  final bool secondary;
+}
+
 class GameState {
   GameState.empty()
       : phase = 'boot', paused = false, cash = 0, powerProvided = 0, powerDrained = 0, mode = '', queues = const [],
-        selection = const [], commands = const {}, stances = const [], powers = const [], groups = const [], objectives = const [];
+        selection = const [], commands = const {}, stances = const [], powers = const [], groups = const [], objectives = const [],
+        goals = const [], radar = false, view = null;
 
   GameState.fromJson(Map m)
       : phase = m['phase'] as String? ?? 'boot',
@@ -70,7 +81,16 @@ class GameState {
         stances = ((m['stances'] as List?) ?? const []).cast<String>(),
         powers = ((m['powers'] as List?) ?? const []).cast<Map>().map(SupportPower.new).toList(),
         groups = ((m['groups'] as List?) ?? const []).map((n) => (n as num).toInt()).toList(),
-        objectives = ((m['objectives'] as List?) ?? const []).cast<String>();
+        objectives = ((m['objectives'] as List?) ?? const []).cast<String>(),
+        goals = ((m['goals'] as List?) ?? const []).cast<Map>().map(Objective.new).toList(),
+        radar = m['radar'] == true,
+        view = _rect(m['view']);
+
+  static ui.Rect? _rect(Object? v) {
+    if (v is! List || v.length != 4) return null;
+    final n = v.map((x) => (x as num).toDouble()).toList();
+    return ui.Rect.fromLTRB(n[0], n[1], n[2], n[3]);
+  }
 
   static List<ProductionQueue> _queues(Map m) {
     final live = {for (final q in ((m['queues'] as List?) ?? const []).cast<Map>()) q['type'] as String: q};
@@ -95,6 +115,15 @@ class GameState {
   final List<SupportPower> powers;
   final List<int> groups;
   final List<String> objectives;
+
+  /// Every objective of a mission, done and failed ones too (empty in a skirmish).
+  final List<Objective> goals;
+
+  /// Whether the player has a working radar, so the minimap shows the battlefield.
+  final bool radar;
+
+  /// The camera's frame in 0..1 of the minimap picture.
+  final ui.Rect? view;
 
   bool get playing => phase == 'playing';
   bool get lowPower => powerDrained > powerProvided;

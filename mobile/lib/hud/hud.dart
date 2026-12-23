@@ -7,15 +7,18 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'game_state.dart';
+import 'minimap.dart';
+import 'objectives.dart';
 import 'wheel.dart';
 import 'wheel_tree.dart';
 
 class GameHud extends StatefulWidget {
-  const GameHud({super.key, required this.state, required this.icons, required this.run});
+  const GameHud({super.key, required this.state, required this.icons, required this.run, required this.minimap});
 
   final GameState state;
   final IconCache icons;
   final Run run;
+  final MinimapPicture minimap;
 
   @override
   State<GameHud> createState() => _GameHudState();
@@ -120,6 +123,18 @@ class _GameHudState extends State<GameHud> {
                 ),
             ]),
           ),
+        ),
+      ),
+      // Minimap and objectives, under the close button at the top right.
+      Positioned(
+        top: 50,
+        right: 8,
+        child: SafeArea(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+            Minimap(state: s, picture: widget.minimap, run: widget.run),
+            const SizedBox(height: 6),
+            ObjectivesChip(goals: s.goals),
+          ]),
         ),
       ),
       // The wheel.

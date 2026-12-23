@@ -9,6 +9,69 @@
   const sentIcons = new Set();
   let last = '';
 
+  // The minimap: the radar the web HUD draws (web/src/ui/Minimap.tsx), cropped to the playable bounds and sent as a
+  // small PNG when the terrain, blips or shroud change (at most once a second). The camera frame travels with the state
+  // in 0..1 of that picture; the app's taps come back as 0..1 too.
+  const mini = { terrain: null, blips: null, shroud: null, at: -Infinity };
+  const miniGeo = (info) => {
+    const [L, T, R, B] = info.mapBounds;
+    const iso = info.gridType !== 'Rectangular';
+    return {
+      iso, sx: iso ? 2 * L : L, sw: iso ? 2 * (R - L) + 1 : R - L, sy: T, sh: B - T,
+      ox: info.cellOrigin[0], oy: info.cellOrigin[1],
+      hw: info.tileSize[0] / (iso ? 2 : 1), hh: info.tileSize[1] / (iso ? 2 : 1),
+    };
+  };
+  const toUnit = (g, wx, wy) => [((wx - g.ox) / g.hw + (g.iso ? 1 : 0.5) - g.sx) / g.sw, ((wy - g.oy) / g.hh + 0.5 - g.sy) / g.sh];
+  const toWorld = (g, nx, ny) => [g.ox + (nx * g.sw + g.sx - (g.iso ? 1 : 0.5)) * g.hw, g.oy + (ny * g.sh + g.sy - 0.5) * g.hh];
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+
+  const sendMinimap = (info) => {
+    const radar = window.game?.radar;
+    if (!radar?.terrain || !info?.mapBounds) return;
+    if (radar.terrain === mini.terrain && radar.blips === mini.blips && radar.shroud === mini.shroud) return;
+    const now = performance.now();
+    if (now - mini.at < 1000) return;
+    Object.assign(mini, { terrain: radar.terrain, blips: radar.blips, shroud: radar.shroud, at: now });
+    const g = miniGeo(info), W = radar.width, iso = g.iso;
+    const img = new ImageData(new Uint8ClampedArray(radar.terrain.data), W, radar.height);
+    const px = img.data;
+    const b = radar.blips;
+    for (let i = 0; i + 2 < b.length; i += 3) {
+      const u = b[i], v = b[i + 1], argb = b[i + 2] >>> 0;
+      const x = iso ? 2 * u + (v & 1) : u;
+      for (const xx of (iso ? [x, x + 1] : [x])) {
+        const o = (v * W + xx) * 4;
+        if (o < 0 || o + 3 >= px.length) continue;
+        px[o] = (argb >> 16) & 255; px[o + 1] = (argb >> 8) & 255; px[o + 2] = argb & 255; px[o + 3] = 255;
+      }
+    }
+    const sh = radar.shroud;
+    if (sh) {
+      for (let v = 0; v < radar.height; v++)
+        for (let u = 0; u < radar.cols; u++) {
+          const s = sh[v * radar.cols + u];
+          if (s === 2) continue;
+          const x = iso ? 2 * u + (v & 1) : u;
+          for (const xx of (iso ? [x, x + 1] : [x])) {
+            const o = (v * W + xx) * 4;
+            if (o < 0 || o + 3 >= px.length) continue;
+            if (s === 0) { px[o] = px[o + 1] = px[o + 2] = 0; } else { px[o] >>= 1; px[o + 1] >>= 1; px[o + 2] >>= 1; }
+          }
+        }
+    }
+    const full = document.createElement('canvas');
+    full.width = W; full.height = radar.height;
+    full.getContext('2d').putImageData(img, 0, 0);
+    const k = Math.max(1, Math.floor(256 / Math.max(g.sw, g.sh)));
+    const out = document.createElement('canvas');
+    out.width = g.sw * k; out.height = g.sh * k;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(full, g.sx, g.sy, g.sw, g.sh, 0, 0, out.width, out.height);
+    post({ type: 'minimap', data: out.toDataURL('image/png').split(',')[1] ?? '', aspect: g.sw / g.sh });
+  };
+
   const iconData = async (key, url) => {
     try {
       const blob = await (await fetch(url)).blob();
@@ -43,6 +106,13 @@
     }));
     const kinds = {};
     for (const a of ui?.selection ?? []) if (a.own) kinds[a.type] = (kinds[a.type] ?? 0) + 1;
+    let view = null;
+    if (playing && window.game && s.info?.mapBounds) {
+      const g = miniGeo(s.info);
+      const [x0, y0, x1, y1] = window.game.viewRect();
+      view = [...toUnit(g, x0, y0), ...toUnit(g, x1, y1)].map(r3);
+    }
+    const mission = ui?.mission?.objectives ?? [];
     return {
       type: 'state', phase: s.phase, paused: s.paused, win: ui?.win ?? '',
       cash: (ui?.cash ?? 0) + (ui?.storage ?? 0), power: ui?.power ?? null, mode: ui?.mode ?? '',
@@ -51,7 +121,9 @@
       commands: ui?.commands ?? {}, stances: ui?.stances ?? [],
       powers: (ui?.supportPowers ?? []).map((p) => ({ key: p.key, name: p.name, ready: p.ready, active: p.active, charge: p.total ? 1 - p.remaining / p.total : 1 })),
       groups: ui?.groups ?? [],
-      objectives: (ui?.mission?.objectives ?? []).filter((o) => o.status === 'active' && !o.secondary).map((o) => o.text).slice(0, 3),
+      objectives: mission.filter((o) => o.status === 'active' && !o.secondary).map((o) => o.text).slice(0, 3),
+      goals: mission.map((o) => ({ text: o.text, status: o.status, secondary: !!o.secondary, progress: o.progress ?? '' })),
+      radar: !!ui?.radar, view,
     };
   };
 
@@ -60,6 +132,7 @@
     if (snap) {
       const text = JSON.stringify(snap);
       if (text !== last) { last = text; post(snap); }
+      if (snap.phase === 'playing') sendMinimap(window.store.getState().info);
       const icons = window.store.getState().icons ?? {};
       const wanted = [...snap.catalog.flatMap((c) => c.items.map((i) => i.name)), ...snap.powers.map((p) => `$power:${p.key}`)];
       for (const key of wanted) if (icons[key] && !sentIcons.has(key)) { sentIcons.add(key); iconData(key, icons[key]); }
@@ -81,6 +154,13 @@
         case 'selectAll': g.selectHotkey?.('selectall', true); break;
         case 'selectOnScreen': g.selectHotkey?.('selectall', false); break;
         case 'group': g.group(c.index, c.action); break;
+        case 'lookAt': case 'orderAt': {
+          const info = window.store.getState().info;
+          if (!info?.mapBounds) break;
+          const [wx, wy] = toWorld(miniGeo(info), c.x, c.y);
+          if (c.do === 'lookAt') g.lookAt(wx, wy); else g.orderAt(wx, wy);
+          break;
+        }
         case 'pause': g.setPaused(!window.store.getState().paused); break;
         case 'quit': g.quit(); break;
       }

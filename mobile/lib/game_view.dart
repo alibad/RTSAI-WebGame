@@ -11,6 +11,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'benchmark.dart';
 import 'hud/game_state.dart';
 import 'hud/hud.dart';
+import 'hud/minimap.dart';
 
 class GameView extends StatefulWidget {
   const GameView({super.key, required this.url, required this.sourceLabel, this.benchmark = false});
@@ -35,6 +36,7 @@ class _GameViewState extends State<GameView> {
   bool _probeStarted = false;
   GameState _game = GameState.empty();
   final IconCache _icons = IconCache();
+  final MinimapPicture _minimap = MinimapPicture();
 
   @override
   void initState() {
@@ -100,6 +102,8 @@ class _GameViewState extends State<GameView> {
         setState(() => _game = GameState.fromJson(m));
       case 'icon':
         _icons.add(m['key'] as String, m['data'] as String);
+      case 'minimap':
+        _minimap.add(m['data'] as String, (m['aspect'] as num?)?.toDouble() ?? 1);
     }
   }
 
@@ -179,7 +183,7 @@ class _GameViewState extends State<GameView> {
       backgroundColor: const Color(0xFF000000),
       body: Stack(children: [
         Positioned.fill(child: WebViewWidget(controller: _web)),
-        if (widget.mobileUi) Positioned.fill(child: GameHud(state: _game, icons: _icons, run: _send)),
+        if (widget.mobileUi) Positioned.fill(child: GameHud(state: _game, icons: _icons, run: _send, minimap: _minimap)),
         Positioned(
           top: 6,
           // In a match the corner is free. On the page's own menus its Multiplayer button is there: sit just left of it.
