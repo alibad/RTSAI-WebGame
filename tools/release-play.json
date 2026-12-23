@@ -20,7 +20,7 @@
     "mutable": [
       "campaign-v2/"
     ],
-    "$retired": "Historical data roots preserved in retiredDir to stay below Cloudflare's 20,000-file limit. 18 October original RA2 restoration retains current data-5371825e5fda and previous data-a3b0d296fd95 for rollback; older 2b1/d1e roots are archived, never deleted. The unpromoted restoration candidate75b3 is archived after visual QA found incorrect V3 normals. Unpromoted candidate0fd is also preserved after the final original-name audit. Unpromoted map candidate87a is preserved after browser QA caught lazy map previews blocking startup. Candidateef6 is archived after QA caught startup cursor art moved into the omitted lazy archive. Save compatibility release: data44 alias copy retired locally after immutable acecb80b deployment and exact save catalog were verified; original Hormuz data537 and current data-dbb remain served. 21 October full release from latest main: the 15 October alias data-f2d5 (no saved battle or rollback references it) is archived to make room; previous live data-b80 and current data-d6e remain served. 22 October AI units and original-country listeners: the 18 October rollback root data-a3b0 (not in the saved-game catalog; superseded by four releases) is archived to make room; original Hormuz data537, previous data-d6e, current data-b9e and the new root remain served. 22 October deaths and impacts: data-b80 (superseded by three releases; its saved battles load from their immutable deployment) is archived to make room; data537, data-d6e, data-b9e, data-b1a and the new root remain served. Never delete immutable save deployments. 14 November Lebanon rename (new data and Classic roots): the 23 October root data-dc3b (superseded by four releases; its two saved-battle versions load from their immutable deployment 59510823, which serves all 2,592 entries and both bundles) is archived to make room; data537, data-281, data-227, the live data-5eb and the new root remain served. 15 November soft explosions (new data root): the 1 November root data-281 (superseded by three releases; its two saved-battle versions load from their immutable deployment bb202449, which serves all 2,592 entries and both bundles) is archived to make room; data-5371, data-227, the live data-9dd, the previous data-5eb and the new root remain served. 21 November full release of main (new data root): the root data-227 (superseded by the data roots 5eb, 9dd and ada; its two saved-battle versions load from their immutable deployment e510972d, which serves all 2,592 entries and both bundles) is archived to make room; data-5371, data-5eb, data-9dd, the live data-ada and the new root remain served. 21 December visual fixes (new data root): the 1 November root data-5eb9 (superseded by five releases; its four saved-battle versions load from their immutable deployments 00e83075 and df856dc6, which each serve all 2,592 entries and both bundles) is archived to make room; data-9dd, data-ada, data-412d, the live data-fc10 and the new root remain served. 21 December voices (new data root): the 15 November roots data-9dd9 and data-ada6 (each superseded by four releases; their saved-battle versions load from their immutable deployments 30fd73ed and 7838b28a, which each serve all 2,592 / 2,595 entries and both bundles, proof run 21 Dec) are archived to make room; data-412d, data-fc10, the live data-85bd and the new root remain served.",
+    "$retired": "Historical data roots preserved in retiredDir to stay below Cloudflare's 20,000-file limit. 18 October original RA2 restoration retains current data-5371825e5fda and previous data-a3b0d296fd95 for rollback; older 2b1/d1e roots are archived, never deleted. The unpromoted restoration candidate75b3 is archived after visual QA found incorrect V3 normals. Unpromoted candidate0fd is also preserved after the final original-name audit. Unpromoted map candidate87a is preserved after browser QA caught lazy map previews blocking startup. Candidateef6 is archived after QA caught startup cursor art moved into the omitted lazy archive. Save compatibility release: data44 alias copy retired locally after immutable acecb80b deployment and exact save catalog were verified; original Hormuz data537 and current data-dbb remain served. 21 October full release from latest main: the 15 October alias data-f2d5 (no saved battle or rollback references it) is archived to make room; previous live data-b80 and current data-d6e remain served. 22 October AI units and original-country listeners: the 18 October rollback root data-a3b0 (not in the saved-game catalog; superseded by four releases) is archived to make room; original Hormuz data537, previous data-d6e, current data-b9e and the new root remain served. 22 October deaths and impacts: data-b80 (superseded by three releases; its saved battles load from their immutable deployment) is archived to make room; data537, data-d6e, data-b9e, data-b1a and the new root remain served. Never delete immutable save deployments. 14 November Lebanon rename (new data and Classic roots): the 23 October root data-dc3b (superseded by four releases; its two saved-battle versions load from their immutable deployment 59510823, which serves all 2,592 entries and both bundles) is archived to make room; data537, data-281, data-227, the live data-5eb and the new root remain served. 15 November soft explosions (new data root): the 1 November root data-281 (superseded by three releases; its two saved-battle versions load from their immutable deployment bb202449, which serves all 2,592 entries and both bundles) is archived to make room; data-5371, data-227, the live data-9dd, the previous data-5eb and the new root remain served. 21 November full release of main (new data root): the root data-227 (superseded by the data roots 5eb, 9dd and ada; its two saved-battle versions load from their immutable deployment e510972d, which serves all 2,592 entries and both bundles) is archived to make room; data-5371, data-5eb, data-9dd, the live data-ada and the new root remain served. 21 December visual fixes (new data root): the 1 November root data-5eb9 (superseded by five releases; its four saved-battle versions load from their immutable deployments 00e83075 and df856dc6, which each serve all 2,592 entries and both bundles) is archived to make room; data-9dd, data-ada, data-412d, the live data-fc10 and the new root remain served. 21 December voices (new data root): the 15 November roots data-9dd9 and data-ada6 (each superseded by four releases; their saved-battle versions load from their immutable deployments 30fd73ed and 7838b28a, which each serve all 2,592 / 2,595 entries and both bundles, proof run 21 Dec) are archived to make room; data-412d, data-fc10, the live data-85bd and the new root remain served. 23 December full release of main (new data root): the 21 November roots data-412d and data-fc10 (superseded by three and two releases; their saved-battle versions load from their immutable deployments b278dc92 and 83f21e31, which each serve all 2,643 entries and both bundles, proof run 23 Dec) are archived to make room; data-85bd, the live data-9345 and the new root remain served.",
     "retiredDir": "D:/Builds/RTSAI/ea-build/play-cdn-retired",
     "retired": [
       "data-169d5132ea83/",
@@ -51,7 +51,9 @@
       "data-5371825e5fda/",
       "data-5eb9c3d0096c/",
       "data-9dd9b9382f90/",
-      "data-ada60803287d/"
+      "data-ada60803287d/",
+      "data-412d5591f280/",
+      "data-fc10283c4329/"
     ]
   },
   "vercel": {
@@ -221,6 +223,24 @@
       "assetHost": "https://7838b28a.rtsai-play-cdn.pages.dev/",
       "rtRoot": "rt-93fcc127b22e/",
       "dataRoot": "data-ada60803287d/",
+      "profiles": [
+        "public",
+        "public-classic"
+      ]
+    },
+    {
+      "assetHost": "https://b278dc92.rtsai-play-cdn.pages.dev/",
+      "rtRoot": "rt-e8efeba0c384/",
+      "dataRoot": "data-412d5591f280/",
+      "profiles": [
+        "public",
+        "public-classic"
+      ]
+    },
+    {
+      "assetHost": "https://83f21e31.rtsai-play-cdn.pages.dev/",
+      "rtRoot": "rt-e8efeba0c384/",
+      "dataRoot": "data-fc10283c4329/",
       "profiles": [
         "public",
         "public-classic"
