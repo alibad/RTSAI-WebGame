@@ -13,6 +13,10 @@ import 'benchmark.dart';
 import 'game_server.dart';
 import 'game_view.dart';
 
+/// Hands-off runs (`flutter run --dart-define=RTSAI_AUTOTEST=bundled|live|<url>`): the app starts the test by itself
+/// and prints `RTSAI_RESULT <json>` to the console when it ends, for a test driven from a Mac's terminal.
+const autotest = String.fromEnvironment('RTSAI_AUTOTEST');
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const RtsaiTestApp());
@@ -64,6 +68,17 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     if (_bundle != null) _source = Source.bundled;
     deviceInfo().then((d) => setState(() => _device = d));
+    if (autotest.isNotEmpty) {
+      if (autotest == 'live') {
+        _source = Source.live;
+      } else if (autotest == 'bundled') {
+        _source = Source.bundled;
+      } else {
+        _source = Source.custom;
+        _custom.text = autotest;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _open(benchmark: true));
+    }
   }
 
   Future<(Uri, String)> _target() async {

@@ -101,6 +101,7 @@ class _GameViewState extends State<GameView> {
       switch (m['type']) {
         case 'status':
           _status = m['text'] as String;
+          debugPrint('RTSAI_STATUS $_status');
         case 'env':
           run.env = Map<String, dynamic>.from(m['env'] as Map);
         case 'sample':
@@ -135,7 +136,11 @@ class _GameViewState extends State<GameView> {
     _devicePoll?.cancel();
     final run = _run!;
     run.device = run.device.isEmpty ? await deviceInfo() : run.device;
-    await run.save();
+    final file = await run.save();
+    debugPrint('RTSAI_RESULT_FILE ${file.path}');
+    // One line for a terminal-driven run (main.dart autotest); debugPrint would split it.
+    // ignore: avoid_print
+    print('RTSAI_RESULT ${jsonEncode(run.toJson())}');
     if (mounted) Navigator.of(context).pop(run);
   }
 
