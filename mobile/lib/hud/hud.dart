@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'game_state.dart';
+import 'cocommander.dart';
 import 'minimap.dart';
 import 'objectives.dart';
 import 'wheel.dart';
@@ -137,6 +138,15 @@ class _GameHudState extends State<GameHud> {
           ]),
         ),
       ),
+      // The co-commander, along the bottom between the groups and the wheel's button.
+      if (s.cc != null && !_open)
+        Positioned(
+          left: 70,
+          bottom: 12,
+          child: SafeArea(
+            child: CoCommanderStrip(cc: s.cc!, paused: s.paused, run: widget.run, width: math.min(420, MediaQuery.sizeOf(context).width - 200)),
+          ),
+        ),
       // The wheel.
       if (_open)
         Positioned.fill(

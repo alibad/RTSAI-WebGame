@@ -113,6 +113,23 @@
       view = [...toUnit(g, x0, y0), ...toUnit(g, x1, y1)].map(r3);
     }
     const mission = ui?.mission?.objectives ?? [];
+    // The co-commander (web/src/ui/CoCommander.tsx): its latest line, the threat, and an order it waits on.
+    let cc = null;
+    const g = window.game;
+    if (playing && g?.cc && s.cc?.enabled && s.ccAvailable && !g.sandboxMatch && !g.replayMatch) {
+      const c = s.cc, hud = ui?.companion;
+      const lastLine = [...c.feed].reverse().find((f) => f.kind !== 'proposal');
+      const pending = g.cc.pending?.() ?? c.feed.find((f) => f.state === 'applying');
+      const threat = c.mode === 'browser' ? c.browserThreat : hud?.threat;
+      cc = {
+        state: c.thinking || hud?.state?.startsWith('thinking') ? 'thinking' : c.error || hud?.state === 'error' ? 'error' : c.linked && c.running ? 'ready' : 'offline',
+        line: c.thinking ? 'Thinking…' : c.error || (lastLine?.text ?? (hud?.message?.replace(/^AI\s*•\s*/, '') || 'Watching the battlefield for useful tips.')),
+        threat: threat ? { level: threat.level ?? 'calm', score: threat.score ?? 0 } : null,
+        pending: pending ? { id: pending.id, text: pending.text, applying: pending.state === 'applying' } : null,
+        canAsk: !!c.linked && !s.paused && !c.thinking,
+        uncertain: !!c.uncertainProposalId,
+      };
+    }
     return {
       type: 'state', phase: s.phase, paused: s.paused, win: ui?.win ?? '',
       cash: (ui?.cash ?? 0) + (ui?.storage ?? 0), power: ui?.power ?? null, mode: ui?.mode ?? '',
@@ -123,7 +140,7 @@
       groups: ui?.groups ?? [],
       objectives: mission.filter((o) => o.status === 'active' && !o.secondary).map((o) => o.text).slice(0, 3),
       goals: mission.map((o) => ({ text: o.text, status: o.status, secondary: !!o.secondary, progress: o.progress ?? '' })),
-      radar: !!ui?.radar, view,
+      radar: !!ui?.radar, view, cc,
     };
   };
 
@@ -161,6 +178,13 @@
           if (c.do === 'lookAt') g.lookAt(wx, wy); else g.orderAt(wx, wy);
           break;
         }
+        case 'ccAsk': g.cc?.ask('What should I do next?'); break;
+        case 'ccDecide': {
+          const item = window.store.getState().cc?.feed?.find((f) => f.id === c.id);
+          if (item) g.cc.decide(item, !!c.accept);
+          break;
+        }
+        case 'ccChecked': g.cc?.acknowledgeOutcome(); break;
         case 'pause': g.setPaused(!window.store.getState().paused); break;
         case 'quit': g.quit(); break;
       }

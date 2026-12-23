@@ -62,11 +62,28 @@ class Objective {
   final bool secondary;
 }
 
+class CoCommanderInfo {
+  CoCommanderInfo(Map m)
+      : state = m['state'] as String? ?? 'offline',
+        line = m['line'] as String? ?? '',
+        threatLevel = (m['threat'] as Map?)?['level'] as String? ?? 'calm',
+        threatScore = ((m['threat'] as Map?)?['score'] as num?)?.toDouble() ?? 0,
+        pendingId = ((m['pending'] as Map?)?['id'] as num?)?.toInt(),
+        pendingText = (m['pending'] as Map?)?['text'] as String? ?? '',
+        applying = (m['pending'] as Map?)?['applying'] == true,
+        canAsk = m['canAsk'] == true,
+        uncertain = m['uncertain'] == true;
+  final String state, line, threatLevel, pendingText;
+  final double threatScore;
+  final int? pendingId;
+  final bool applying, canAsk, uncertain;
+}
+
 class GameState {
   GameState.empty()
       : phase = 'boot', paused = false, cash = 0, powerProvided = 0, powerDrained = 0, mode = '', queues = const [],
         selection = const [], commands = const {}, stances = const [], powers = const [], groups = const [], objectives = const [],
-        goals = const [], radar = false, view = null;
+        goals = const [], radar = false, view = null, cc = null;
 
   GameState.fromJson(Map m)
       : phase = m['phase'] as String? ?? 'boot',
@@ -84,7 +101,8 @@ class GameState {
         objectives = ((m['objectives'] as List?) ?? const []).cast<String>(),
         goals = ((m['goals'] as List?) ?? const []).cast<Map>().map(Objective.new).toList(),
         radar = m['radar'] == true,
-        view = _rect(m['view']);
+        view = _rect(m['view']),
+        cc = m['cc'] is Map ? CoCommanderInfo(m['cc'] as Map) : null;
 
   static ui.Rect? _rect(Object? v) {
     if (v is! List || v.length != 4) return null;
@@ -124,6 +142,9 @@ class GameState {
 
   /// The camera's frame in 0..1 of the minimap picture.
   final ui.Rect? view;
+
+  /// The co-commander, when it is on for this match.
+  final CoCommanderInfo? cc;
 
   bool get playing => phase == 'playing';
   bool get lowPower => powerDrained > powerProvided;

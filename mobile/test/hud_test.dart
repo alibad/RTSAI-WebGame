@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rtsai_mobile/hud/game_state.dart';
+import 'package:rtsai_mobile/hud/cocommander.dart';
 import 'package:rtsai_mobile/hud/hud.dart';
 import 'package:rtsai_mobile/hud/minimap.dart';
 import 'package:rtsai_mobile/hud/objectives.dart';
@@ -163,5 +164,28 @@ void main() {
     await tester.tap(find.text('Objectives 1/2'));
     await tester.pump();
     expect(find.text('Destroy the base (2/5)'), findsOneWidget);
+  });
+
+  testWidgets('co-commander: tap for a suggestion, apply or cancel its order', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sent = <Map<String, Object?>>[];
+    Future<void> show(Map<String, Object?> cc) => tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: Center(child: CoCommanderStrip(cc: CoCommanderInfo(cc), paused: false, run: sent.add, width: 700)))));
+    await show({'state': 'ready', 'line': 'Tip', 'threat': {'level': 'high', 'score': 70}, 'canAsk': true});
+    await tester.tap(find.text('Tip'));
+    expect(sent.single, {'do': 'ccAsk'});
+    sent.clear();
+    await show({'state': 'ready', 'line': 'Tip', 'pending': {'id': 7, 'text': 'Build a refinery'}, 'canAsk': true});
+    expect(find.text('Build a refinery'), findsOneWidget);
+    await tester.tap(find.text('Apply'));
+    await tester.tap(find.byIcon(Icons.close));
+    expect(sent, [{'do': 'ccDecide', 'id': 7, 'accept': true}, {'do': 'ccDecide', 'id': 7, 'accept': false}]);
+    // The HUD shows it only when the page says it is on.
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: GameState.fromJson(sample()), icons: IconCache(), run: sent.add, minimap: MinimapPicture()))));
+    expect(find.byType(CoCommanderStrip), findsNothing);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: GameState.fromJson({...sample(), 'cc': {'line': 'Tip'}}), icons: IconCache(), run: sent.add, minimap: MinimapPicture()))));
+    expect(find.byType(CoCommanderStrip), findsOneWidget);
   });
 }
