@@ -186,9 +186,10 @@ class _GameViewState extends State<GameView> {
         if (widget.mobileUi) Positioned.fill(child: GameHud(state: _game, icons: _icons, run: _send, minimap: _minimap)),
         Positioned(
           top: 6,
-          // In a match the corner is free. On the page's own menus its Multiplayer button is there: sit just left of it.
+          // In a match and on its result screen the corner is free. On the page's own menus its Multiplayer button is
+          // there, and in a replay its sidebar: sit just left of them.
           left: widget.mobileUi ? null : 0,
-          right: !widget.mobileUi ? 0 : (_game.playing ? 6 : 184),
+          right: !widget.mobileUi ? 0 : (_game.playing || _game.decided ? 6 : 184),
           child: Center(
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),

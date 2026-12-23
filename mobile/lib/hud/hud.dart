@@ -126,15 +126,15 @@ class _GameHudState extends State<GameHud> {
           ),
         ),
       ),
-      // Minimap and objectives, under the close button at the top right.
+      // Minimap under the close button at the top right, and the objectives beside it: below it the open list would run
+      // under the wheel's button.
       Positioned(
         top: 50,
         right: 8,
         child: SafeArea(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Padding(padding: const EdgeInsets.only(top: 10, right: 6), child: ObjectivesChip(goals: s.goals)),
             Minimap(state: s, picture: widget.minimap, run: widget.run),
-            const SizedBox(height: 6),
-            ObjectivesChip(goals: s.goals),
           ]),
         ),
       ),

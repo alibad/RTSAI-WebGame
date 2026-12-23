@@ -7,6 +7,22 @@
   if (window.__rtsaiUi) return;
   const post = (m) => { try { RtsaiUi.postMessage(JSON.stringify(m)); } catch (e) { /* not in the app */ } };
   const sentIcons = new Set();
+
+  // The page does not know about the phone's camera cutout: ask for the safe area, and keep a mission's debrief and its
+  // results (the only page panels drawn over a battle here) clear of the cutout and of each other.
+  const page = () => {
+    const view = document.querySelector('meta[name=viewport]');
+    if (view && !view.content.includes('viewport-fit')) view.content += ', viewport-fit=cover';
+    const css = document.createElement('style');
+    css.textContent = `@media (max-height: 599px) and (min-width: 700px) {
+      .mh-stack { left: max(12px, env(safe-area-inset-left)) !important; }
+      .oc-root.has-mission { padding-left: calc(max(12px, env(safe-area-inset-left)) + 332px) !important; }
+      .oc-root.has-mission .oc-tiles { grid-template-columns: 1fr 1fr !important; }
+      .oc-root.has-mission .oc-board { display: none !important; }
+    }`;
+    document.head.append(css);
+  };
+  if (document.head) page(); else addEventListener('DOMContentLoaded', page);
   let last = '';
 
   // The minimap: the radar the web HUD draws (web/src/ui/Minimap.tsx), cropped to the playable bounds and sent as a
@@ -89,7 +105,11 @@
     const s = window.store?.getState();
     if (!s) return null;
     const ui = s.ui;
-    const playing = s.phase === 'playing';
+    // The app's controls are for a match being fought. When it is decided the page takes over again: its result screen,
+    // and for a mission the debrief, the saved campaign progress and the next chapter (web/src/ui/Outcome.tsx,
+    // Missions.tsx) live in the HUD this hides. So do the controls of a replay and of the battle simulator.
+    const over = ui?.win === 'Won' || ui?.win === 'Lost';
+    const playing = s.phase === 'playing' && !over && !window.game?.sandboxMatch && !window.game?.replayMatch;
     if (window.game && playing !== s.uiHidden) s.set({ uiHidden: playing });
     // The page keeps a column free for its sidebar (web/src/App.tsx sizes the canvas by --sidebar-w) even while its HUD
     // is hidden: give that column to the battlefield during a match.
@@ -131,7 +151,7 @@
       };
     }
     return {
-      type: 'state', phase: s.phase, paused: s.paused, win: ui?.win ?? '',
+      type: 'state', phase: s.phase === 'playing' && !playing ? 'page' : s.phase, paused: s.paused, win: ui?.win ?? '',
       cash: (ui?.cash ?? 0) + (ui?.storage ?? 0), power: ui?.power ?? null, mode: ui?.mode ?? '',
       queues, catalog,
       selection: Object.entries(kinds).map(([type, n]) => ({ type, label: label(type), n })),

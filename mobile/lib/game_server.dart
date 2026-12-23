@@ -85,11 +85,20 @@ class GameServer {
 
   Uri get origin => Uri.parse('http://127.0.0.1:${_server!.port}/');
 
-  Future<Uri> start({int port = 0}) async {
+  /// The page's saved data (campaign progress, settings, replays) belongs to its address, port included: a port that
+  /// changed at every launch would lose it. Below the range systems hand out on their own (49152 and up).
+  static const homePort = 41953;
+
+  Future<Uri> start({int port = homePort}) async {
     if (_server != null) return origin;
     final headerFile = File('${root.path}/_headers');
     _rules = headerFile.existsSync() ? parseHeaderRules(await headerFile.readAsString()) : _defaultRules;
-    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    try {
+      _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    } on SocketException {
+      // Taken by another app: play anyway, without the saved data this time.
+      _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    }
     _server!.autoCompress = false; // files the rules mark br are already compressed; never compress twice
     _server!.listen(_handle);
     return origin;

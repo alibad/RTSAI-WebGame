@@ -1,4 +1,4 @@
-// A mission's objectives under the minimap: a chip with how many are done, which opens into the list. Hidden in a
+// A mission's objectives beside the minimap: a chip with how many are done, which opens into the list. Hidden in a
 // skirmish, which has none.
 import 'package:material_ui/material_ui.dart';
 
@@ -28,7 +28,7 @@ class _ObjectivesChipState extends State<ObjectivesChip> {
       onTap: () => setState(() => _open = !_open),
       behavior: HitTestBehavior.opaque,
       child: Container(
-        constraints: BoxConstraints(maxWidth: widget.width, maxHeight: 170),
+        constraints: BoxConstraints(maxWidth: widget.width, maxHeight: 190),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(color: const Color(0xAA000000), borderRadius: BorderRadius.circular(14)),
         child: _open

@@ -115,6 +115,17 @@ void main() {
     expect(find.byType(CommandWheel), findsNothing);
   });
 
+  testWidgets('when the match is decided the app controls give way to the page', (tester) async {
+    Future<void> show(GameState s) => tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: s, icons: IconCache(), run: (_) {}, minimap: MinimapPicture()))));
+    await show(GameState.fromJson(sample()));
+    expect(find.byType(Minimap), findsOneWidget);
+    final over = GameState.fromJson({...sample(), 'phase': 'page', 'win': 'Won'});
+    expect(over.playing, isFalse);
+    expect(over.decided, isTrue);
+    await show(over);
+    expect(find.byType(Minimap), findsNothing);
+  });
+
   test('minimap frame, radar and objectives parse', () {
     final s = GameState.fromJson({...sample(), 'radar': true, 'view': [0.1, 0.2, 0.5, 0.6],
       'goals': [

@@ -81,12 +81,13 @@ class CoCommanderInfo {
 
 class GameState {
   GameState.empty()
-      : phase = 'boot', paused = false, cash = 0, powerProvided = 0, powerDrained = 0, mode = '', queues = const [],
+      : phase = 'boot', win = '', paused = false, cash = 0, powerProvided = 0, powerDrained = 0, mode = '', queues = const [],
         selection = const [], commands = const {}, stances = const [], powers = const [], groups = const [], objectives = const [],
         goals = const [], radar = false, view = null, cc = null;
 
   GameState.fromJson(Map m)
       : phase = m['phase'] as String? ?? 'boot',
+        win = m['win'] as String? ?? '',
         paused = m['paused'] == true,
         cash = (m['cash'] as num?)?.toInt() ?? 0,
         powerProvided = ((m['power'] as Map?)?['provided'] as num?)?.toInt() ?? 0,
@@ -123,7 +124,7 @@ class GameState {
     ];
   }
 
-  final String phase, mode;
+  final String phase, win, mode;
   final bool paused;
   final int cash, powerProvided, powerDrained;
   final List<ProductionQueue> queues;
@@ -147,6 +148,9 @@ class GameState {
   final CoCommanderInfo? cc;
 
   bool get playing => phase == 'playing';
+
+  /// The match is over and the page shows its result (assets/bridge.js reports the phase as 'page').
+  bool get decided => phase == 'page' && (win == 'Won' || win == 'Lost');
   bool get lowPower => powerDrained > powerProvided;
   int get selected => selection.fold(0, (a, s) => a + s.n);
 

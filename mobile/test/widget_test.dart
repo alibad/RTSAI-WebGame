@@ -72,6 +72,21 @@ void main() {
     }
   });
 
+  test('the page keeps one address across launches, and still starts when the port is taken', () async {
+    final dir = await Directory.systemTemp.createTemp('rtsai');
+    addTearDown(() => dir.delete(recursive: true));
+    final first = GameServer(dir);
+    final port = (await first.start()).port;
+    expect(port, GameServer.homePort);
+    final second = GameServer(dir);
+    expect((await second.start()).port, isNot(port));
+    await second.stop();
+    await first.stop();
+    final again = GameServer(dir);
+    expect((await again.start()).port, port);
+    await again.stop();
+  });
+
   test('summary verdicts', () {
     List<Map<String, dynamic>> samples(num fps, num tick, num mb) =>
         [for (var t = 1; t <= 20; t++) {'t': t, 'fps': fps, 'simTickMs': tick, 'wasmMB': mb, 'lateTicks': 0}];
