@@ -38,6 +38,8 @@ export function matchSounds(paths: readonly string[], local: string, countries: 
     if (p.includes("/music/")) return -1;
     if (p.includes("/eva/")) return p.includes(`/eva/${local}/`) ? 0 : -1;
     if (p.includes("/audio/ui/")) return 0;
+    // The December 2026 voices name their country in full: v2-poland-vehicle-select-1-pl-pl.wav, v2c-germany-gi-move-2-de.wav.
+    if (new RegExp(`/modern-factions/audio/v2c?-${local}-`).test(p)) return 1;
     const prefix = modernVoicePrefix(p);
     // A country the table does not know yet keeps the old behaviour for its voices (fetched when first needed).
     if (prefix !== null) return own?.includes(prefix) ? 1 : -1;

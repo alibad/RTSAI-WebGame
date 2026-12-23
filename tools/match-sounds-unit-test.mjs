@@ -51,4 +51,9 @@ assert.ok(!america.includes('ienasea.wav'));
 const mixed = names(matchSounds(paths, 'iran', ['iran', 'america']));
 assert.ok(mixed.indexOf('igisea.wav') > mixed.indexOf('iran-inf-select-fa.wav'));
 
+// The December 2026 voices (v2-<country>-..., v2c-<country>-...): the local player's own come before the battlefield.
+const v2 = [v('audio/sfx/rtsai-explode-large.wav'), v('modern-factions/audio/v2-poland-vehicle-select-1-pl-pl.wav'), v('modern-factions/audio/v2c-germany-gi-move-2-de.wav')];
+for (const [country, file] of [['poland', 'v2-poland-vehicle-select-1-pl-pl.wav'], ['germany', 'v2c-germany-gi-move-2-de.wav']])
+  assert.equal(names(matchSounds(v2, country))[0], file, `${country} fetches its own voice first`);
+
 console.log('match sounds: ok');
