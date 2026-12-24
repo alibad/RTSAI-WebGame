@@ -34,7 +34,7 @@ class GameView extends StatefulWidget {
   State<GameView> createState() => _GameViewState();
 }
 
-class _GameViewState extends State<GameView> {
+class _GameViewState extends State<GameView> with WidgetsBindingObserver {
   late final WebViewController _web;
   BenchmarkRun? _run;
   String _status = '';
@@ -47,10 +47,13 @@ class _GameViewState extends State<GameView> {
   final MinimapPicture _minimap = MinimapPicture();
   MenuData? _menu;
   final Map<String, Uint8List> _previews = {};
+  String _notice = ''; // why the player is back on the menu, when they did not choose it
+  final List<DateTime> _restarts = [];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     if (widget.benchmark) _run = BenchmarkRun(widget.sourceLabel);
@@ -94,10 +97,17 @@ class _GameViewState extends State<GameView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _devicePoll?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
+  }
+
+  /// A call or another app comes in front: the battle waits on the pause screen.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive && widget.mobileUi && _game.playing && !_game.paused) _send({'do': 'pause', 'on': true});
   }
 
   Future<void> _startBridge() async {
@@ -109,7 +119,10 @@ class _GameViewState extends State<GameView> {
     final m = jsonDecode(raw) as Map<String, dynamic>;
     switch (m['type']) {
       case 'state':
-        setState(() => _game = GameState.fromJson(m));
+        setState(() {
+          _game = GameState.fromJson(m);
+          if (_game.playing) _notice = '';
+        });
       case 'icon':
         _icons.add(m['key'] as String, m['data'] as String);
       case 'menu':
@@ -171,7 +184,24 @@ class _GameViewState extends State<GameView> {
 
   void _onKilled() {
     final run = _run;
-    if (run == null || run.finished) {
+    if (run == null) {
+      // iOS closed the game's page: load it again, so the player gets the menu back instead of a black screen. After
+      // several times in a minute it would only go round in circles: say so and let the player choose when.
+      final now = DateTime.now();
+      _restarts.removeWhere((t) => now.difference(t) > const Duration(minutes: 1));
+      _restarts.add(now);
+      final lost = _game.playing;
+      setState(() {
+        _game = GameState.empty();
+        _menu = null;
+        _notice = _restarts.length > 3
+            ? 'The game keeps running out of memory. Tap here to start it again.'
+            : lost ? 'Your phone ran short of memory and closed that battle.' : _notice;
+      });
+      if (_restarts.length <= 3) _web.loadRequest(widget.url);
+      return;
+    }
+    if (run.finished) {
       setState(() => _status = 'iOS closed the game (out of memory?)');
       return;
     }
@@ -213,6 +243,15 @@ class _GameViewState extends State<GameView> {
               run: _send,
               backdrop: NetworkImage(widget.url.resolve('menu/backdrop.webp').toString()),
               onTests: widget.onTests,
+              notice: _notice,
+              onNotice: () {
+                final stopped = _restarts.length > 3;
+                setState(() => _notice = '');
+                if (stopped) {
+                  _restarts.clear();
+                  _web.loadRequest(widget.url);
+                }
+              },
             ),
           ),
         if (!(widget.standalone && widget.mobileUi)) Positioned(
@@ -220,7 +259,7 @@ class _GameViewState extends State<GameView> {
           // In a match and on its result screen the corner is free. On the page's own menus its Multiplayer button is
           // there, and in a replay its sidebar: sit just left of them.
           left: widget.mobileUi ? null : 0,
-          right: !widget.mobileUi ? 0 : (_game.playing || _game.decided ? 6 : 184),
+          right: !widget.mobileUi ? 0 : (_game.playing ? 60 : _game.decided ? 6 : 184),
           child: Center(
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),

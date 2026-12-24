@@ -32,7 +32,13 @@ class MenuLayer extends StatefulWidget {
     required this.run,
     this.backdrop,
     this.onTests,
+    this.notice = '',
+    this.onNotice,
   });
+
+  /// Something the player should know on the way back to the menu (iOS closed the battle); a tap puts it away.
+  final String notice;
+  final VoidCallback? onNotice;
 
   /// The page's phase: boot (the engine starting), setup (the menus) or loading (a match being built).
   final String phase;
@@ -79,6 +85,23 @@ class _MenuLayerState extends State<MenuLayer> {
           ),
         ),
         SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 8), child: body)),
+        if (widget.notice.isNotEmpty)
+          SafeArea(
+            child: Align(
+              // Clear of the cards on the right and the link at the bottom left.
+              alignment: Alignment.bottomLeft,
+              child: _Tap(
+                onTap: widget.onNotice,
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(20, 12, 12, 58),
+                  constraints: const BoxConstraints(maxWidth: 290, minHeight: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(color: const Color(0xF23A2A1C), borderRadius: BorderRadius.circular(14), border: Border.all(color: _sand)),
+                  child: Text(widget.notice, style: const TextStyle(color: _text, fontSize: 14, height: 1.3)),
+                ),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -269,6 +292,33 @@ class _SkirmishScreenState extends State<SkirmishScreen> {
     if (picked != null) _set(() => enemy ? _enemy = picked : _nation = picked);
   }
 
+  Future<void> _chooseOpponent() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF121B22),
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .85,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Opponent', style: TextStyle(color: _text, fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView(children: [
+                  for (final o in widget.data.opponents)
+                    _ListTile(title: o.name, sub: '', selected: o.type == _bot, onTap: () => Navigator.of(context).pop(o.type)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (picked != null) setState(() => _bot = _lastBot = picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
@@ -322,11 +372,7 @@ class _SkirmishScreenState extends State<SkirmishScreen> {
               const SizedBox(height: 6),
               _ChoiceTile(label: 'Against', value: d.nationName(_enemy), onTap: () => _chooseNation(enemy: true)),
               const SizedBox(height: 6),
-              _Segmented(
-                options: [for (final o in d.opponents) (o.type, o.name)],
-                selected: _bot,
-                onPick: (v) => setState(() => _bot = _lastBot = v),
-              ),
+              _ChoiceTile(label: 'Opponent', value: d.opponents.where((o) => o.type == _bot).map((o) => o.name).firstOrNull ?? '', onTap: _chooseOpponent),
               const Spacer(),
               if (d.mapError.isNotEmpty && d.prepared == _map)
                 Padding(

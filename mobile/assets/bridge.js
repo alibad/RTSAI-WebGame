@@ -19,7 +19,10 @@
       .oc-root.has-mission { padding-left: calc(max(12px, env(safe-area-inset-left)) + 332px) !important; }
       .oc-root.has-mission .oc-tiles { grid-template-columns: 1fr 1fr !important; }
       .oc-root.has-mission .oc-board { display: none !important; }
-    }`;
+    }
+    /* The app's own menus cover the page's before a match and while one loads: do not draw the page's underneath. Their
+       full-screen moving, filtered pictures cost memory iOS counts against the page, just as a match ends. */
+    html[data-app-menu] #root > div > :not(canvas) { display: none !important; }`;
     document.head.append(css);
   };
   if (document.head) page(); else addEventListener('DOMContentLoaded', page);
@@ -192,7 +195,7 @@
     return {
       type: 'menu', classic: setup.modId === 'rtsai-classic-core',
       factions: setup.factions.filter((f) => !f.random).map((f) => ({ id: f.id, name: f.name, side: f.side ?? '', description: f.description ?? '' })),
-      maps: (setup.maps ?? []).filter((m) => (m.slots?.length ?? 0) >= 2).map((m) => ({ id: m.id, title: m.title, players: m.players })),
+      maps: (setup.maps ?? []).filter((m) => (m.slots?.length ?? 0) >= 2 && !/\bTest:/.test(m.title ?? '')).map((m) => ({ id: m.id, title: m.title, players: m.players })),
       bots: (setup.bots ?? []).map((b) => ({ type: b.type, name: b.name })),
       firstBattle: !!(app.firstBattleOffered && app.firstBattleOffered(setup)),
       // A page built before window.rtsai existed: the missions it knows, in its order, with their own briefings.
@@ -218,6 +221,7 @@
   const tick = () => {
     const snap = snapshot();
     if (snap) {
+      document.documentElement.toggleAttribute('data-app-menu', ['boot', 'setup', 'loading'].includes(snap.phase));
       const text = JSON.stringify(snap);
       if (text !== last) { last = text; post(snap); }
       if (snap.phase === 'playing') sendMinimap(window.store.getState().info);
@@ -307,7 +311,7 @@
           if (sc) { g.cc?.setEnabled?.(true); g.start(JSON.stringify(sc)); }
           break;
         }
-        case 'pause': g.setPaused(!window.store.getState().paused); break;
+        case 'pause': g.setPaused(c.on ?? !window.store.getState().paused); break;
         case 'quit': g.quit(); break;
       }
     },

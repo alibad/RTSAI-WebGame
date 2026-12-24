@@ -134,7 +134,6 @@ List<WheelNode> buildWheel(GameState s, Run run) {
           WheelNode('Repair', color: gc, sub: 'then tap', action: () => run({'do': 'mode', 'mode': 'repair'})),
           WheelNode('Sell', color: gc, sub: 'then tap', action: () => run({'do': 'mode', 'mode': 'sell'})),
           WheelNode(s.paused ? 'Resume' : 'Pause', color: gc, action: () => run({'do': 'pause'})),
-          WheelNode('Quit match', color: const Color(0xFFFF6B4F), action: () => run({'do': 'quit'})),
         ]),
   ];
 }

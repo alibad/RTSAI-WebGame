@@ -126,7 +126,31 @@ class _GameHudState extends State<GameHud> {
           ),
         ),
       ),
-      // Minimap under the close button at the top right, and the objectives beside it: below it the open list would run
+      // Pause, always in reach at the top right. Quitting is on the pause screen, behind a question.
+      Positioned(
+        top: 4,
+        right: 8,
+        child: SafeArea(
+          child: Semantics(
+            button: true,
+            label: 'Pause',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                widget.run({'do': 'pause'});
+              },
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                child: const Icon(Icons.pause_rounded, color: Color(0xFFFFFFFF), size: 26),
+              ),
+            ),
+          ),
+        ),
+      ),
+      // Minimap under the pause button at the top right, and the objectives beside it: below it the open list would run
       // under the wheel's button.
       Positioned(
         top: 50,
@@ -173,8 +197,75 @@ class _GameHudState extends State<GameHud> {
             ),
           ),
         ),
+      if (s.paused) Positioned.fill(child: PauseScreen(run: widget.run)),
     ]);
   }
+}
+
+/// Over the battlefield while the match is paused: go on, or quit after a question, so no single tap ends a match.
+class PauseScreen extends StatefulWidget {
+  const PauseScreen({super.key, required this.run});
+  final Run run;
+
+  @override
+  State<PauseScreen> createState() => _PauseScreenState();
+}
+
+class _PauseScreenState extends State<PauseScreen> {
+  bool _asking = false;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: const Color(0xCC0B1116),
+        child: SafeArea(
+          child: Center(
+            child: SizedBox(
+              width: 300,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(_asking ? 'Quit this match?' : 'Paused',
+                    textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFEDEBE4), fontSize: 28, fontWeight: FontWeight.w800)),
+                if (_asking)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text('The battle ends here and you go back to the menu.',
+                        textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF9AA4A8), fontSize: 14)),
+                  ),
+                const SizedBox(height: 18),
+                if (_asking) ...[
+                  _PauseButton('Keep playing', const Color(0xFF2F7D4F), () => setState(() => _asking = false)),
+                  const SizedBox(height: 12),
+                  _PauseButton('Quit match', const Color(0xFF8A2A1C), () => widget.run({'do': 'quit'})),
+                ] else ...[
+                  _PauseButton('Resume', const Color(0xFF2F7D4F), () => widget.run({'do': 'pause'})),
+                  const SizedBox(height: 12),
+                  _PauseButton('Quit match', const Color(0xFF26323A), () => setState(() => _asking = true)),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+class _PauseButton extends StatelessWidget {
+  const _PauseButton(this.label, this.color, this.onTap);
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          height: 54,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
+          child: Text(label, style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 17, fontWeight: FontWeight.w700)),
+        ),
+      );
 }
 
 class _Pill extends StatelessWidget {

@@ -27,6 +27,15 @@
       return { state: ctx.state, time: Math.round(ctx.currentTime * 10) / 10, sounds: a.playing.size, music: a.streams.size, peak: Math.round(peak * 1000) / 1000 };
     } catch (e) { return { state: `error: ${e}`.slice(0, 80) }; }
   };
+  // The sprite sheets and other textures the page keeps on the graphics chip (RGBA, 4 bytes a pixel): outside the
+  // game's WebAssembly memory, and part of what iOS counts against the page.
+  const gpu = () => {
+    try {
+      let bytes = 0, n = 0;
+      for (const t of window.game.renderer.textures.values()) { bytes += t.width * t.height * 4; n++; }
+      return { textures: n, textureGpuMB: Math.round(bytes / 1048576) };
+    } catch (e) { return {}; }
+  };
   window.__rtsaiProbe = async (scenarios, seconds) => {
     const results = [];
     try {
@@ -39,6 +48,11 @@
         bootMs: Math.round(performance.now()),
       };
       post({ type: 'env', env });
+      // As in the app (bridge.js): the page's own menus are not drawn, since the app's cover them.
+      const css = document.createElement('style');
+      css.textContent = 'html[data-app-menu] #root > div > :not(canvas) { display: none !important; }';
+      document.head.append(css);
+      window.store.subscribe((s) => document.documentElement.toggleAttribute('data-app-menu', s.phase !== 'playing'));
       window.__stats = null;
       window.game.client.on('stats', (m) => { try { window.__stats = { wasmMB: m.heapBytes / 1048576, ...JSON.parse(m.json) }; } catch (e) { /* older worker */ } });
       for (const scenario of scenarios) {
@@ -67,7 +81,7 @@
               // What the WASM memory holds: the GC heap, the sprite sheets kept on the engine's side, and the gaps.
               heapMB: Math.round(window.__stats?.heapSizeMB ?? 0), textureMB: Math.round(window.__stats?.textureMB ?? 0),
               fragmentedMB: Math.round(window.__stats?.fragmentedMB ?? 0),
-              audio: sound(),
+              audio: sound(), ...gpu(),
               tick: window.game.client.cur?.header.tick ?? 0, actors: window.game.client.cur?.actors.length ?? 0,
             };
             r.samples.push(sample);
@@ -79,6 +93,7 @@
           window.game.quit();
           await sleep(2000);
           r.texturesAfterQuit = window.game.renderer.textures.size;
+          r.gpuAfterQuit = gpu();
         } catch (e) {
           r.error = String(e).slice(0, 400);
           try { window.game.quit(); } catch (q) { /* already out */ }

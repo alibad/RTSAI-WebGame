@@ -115,6 +115,31 @@ void main() {
     expect(find.byType(CommandWheel), findsNothing);
   });
 
+  testWidgets('the pause button is always there; quitting asks first', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sent = <Map<String, Object?>>[];
+    Future<void> show(bool paused) => tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: GameHud(state: GameState.fromJson({...sample(), 'paused': paused}), icons: IconCache(), run: sent.add, minimap: MinimapPicture()))));
+    await show(false);
+    expect(find.byType(PauseScreen), findsNothing);
+    await tester.tap(find.byIcon(Icons.pause_rounded));
+    expect(sent.single, {'do': 'pause'});
+    await show(true);
+    await tester.tap(find.text('Quit match'));
+    await tester.pump();
+    expect(sent.where((c) => c['do'] == 'quit'), isEmpty);
+    await tester.tap(find.text('Keep playing'));
+    await tester.pump();
+    await tester.tap(find.text('Resume'));
+    expect(sent.last, {'do': 'pause'});
+    await tester.tap(find.text('Quit match'));
+    await tester.pump();
+    await tester.tap(find.text('Quit match'));
+    expect(sent.last, {'do': 'quit'});
+  });
+
   testWidgets('when the match is decided the app controls give way to the page', (tester) async {
     Future<void> show(GameState s) => tester.pumpWidget(MaterialApp(home: Scaffold(body: GameHud(state: s, icons: IconCache(), run: (_) {}, minimap: MinimapPicture()))));
     await show(GameState.fromJson(sample()));

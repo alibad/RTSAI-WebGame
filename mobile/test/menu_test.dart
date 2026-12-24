@@ -52,6 +52,18 @@ void main() {
     expect(sent.last, {'do': 'startSkirmish', 'map': 'map-a', 'faction': 'n1', 'opponents': [{'faction': 'n2', 'bot': 'easy'}]});
   });
 
+  testWidgets('skirmish: the opponent is picked from a list with full names', (tester) async {
+    final sent = await pump(tester, MenuData(menuSample()));
+    await tester.tap(find.text('Skirmish'));
+    await tester.pump();
+    await tester.tap(find.text('OPPONENT'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Normal').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    expect((sent.last['opponents'] as List).single, {'faction': 'n2', 'bot': 'normal'});
+  });
+
   testWidgets('skirmish: Start waits for the chosen map', (tester) async {
     final sent = await pump(tester, MenuData(menuSample(prepared: 'map-a')));
     await tester.tap(find.text('Skirmish'));
