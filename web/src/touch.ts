@@ -5,6 +5,8 @@
 //   long-press        orders the selection to that spot even onto own units (guard, repair, enter) = right-click
 //   one-finger drag   selection box
 //   two fingers       pan and pinch-zoom; a quick two-finger tap clears the selection (or the active mode)
+// Where the page turns it on (the phone app only, see placeDrag): placing a building is a drag. The building's outline
+// follows a point just above the finger and lifting the finger puts it there; a quick tap still places where tapped.
 
 export interface TouchTarget {
   toWorld(x: number, y: number): [number, number];
@@ -23,10 +25,15 @@ export interface TouchTarget {
   /** Editor gestures use native brushes; defer the stroke until a drag or tap is confirmed. */
   editor?(): "pan" | "edit" | null;
   editorPointer?(event: "down" | "move" | "up", wx: number, wy: number): void;
+  /** Placing a building follows the finger (off unless the page turns it on). */
+  placeDrag?(): boolean;
+  /** Moves the placement outline to this world position. */
+  aimAt?(wx: number, wy: number): void;
 }
 
 const LONG_PRESS_MS = 450;
 const MOVE_SLOP = 10; // CSS px before a touch counts as a drag
+const PLACE_LIFT = 56; // CSS px the dragged building sits above the finger, so the finger does not hide it
 
 interface Finger { x: number; y: number; x0: number; y0: number; t0: number }
 
@@ -36,6 +43,7 @@ export class TouchControls {
   private handled = false; // the current one-finger gesture already did something (long-press)
   private boxing = false;
   private editing = false;
+  private placing = false; // the current one-finger gesture drags a building's outline
   private multi: { dist: number; mx: number; my: number; t0: number; moved: boolean } | null = null;
 
   constructor(private el: HTMLElement, private t: TouchTarget) {
@@ -55,7 +63,12 @@ export class TouchControls {
       this.handled = false;
       this.boxing = false;
       this.clearLongPress();
+      this.placing = false;
       if (this.t.editor?.()) return;
+      if (this.t.placeDrag?.()) {
+        this.t.aimAt?.(...this.t.toWorld(e.clientX, e.clientY - PLACE_LIFT));
+        return;
+      }
       this.longPress = setTimeout(() => {
         const f = this.fingers.get(e.pointerId);
         if (!f || this.fingers.size !== 1 || this.boxing) return;
@@ -69,6 +82,7 @@ export class TouchControls {
     } else if (this.fingers.size === 2) {
       this.finishEdit();
       this.clearLongPress();
+      this.placing = false;
       if (this.boxing) { this.boxing = false; this.t.setBox(null); }
       this.handled = true;
       const [a, b] = [...this.fingers.values()];
@@ -93,6 +107,11 @@ export class TouchControls {
           }
           if (this.editing) this.t.editorPointer?.("move", ...this.t.toWorld(f.x, f.y));
         }
+        return;
+      }
+      if (this.t.placeDrag?.()) {
+        if (!this.placing && Math.hypot(f.x - f.x0, f.y - f.y0) > MOVE_SLOP) this.placing = true;
+        this.t.aimAt?.(...this.t.toWorld(f.x, f.y - PLACE_LIFT));
         return;
       }
       if (!this.boxing && Math.hypot(f.x - f.x0, f.y - f.y0) > MOVE_SLOP) {
@@ -143,6 +162,11 @@ export class TouchControls {
     }
     this.clearLongPress();
     if (this.handled) return;
+    if (this.placing) {
+      this.placing = false;
+      if (this.t.mode()) this.t.modeClick(...this.t.toWorld(f.x, f.y - PLACE_LIFT));
+      return;
+    }
     if (this.boxing) {
       this.boxing = false;
       this.t.setBox(null);
@@ -159,6 +183,7 @@ export class TouchControls {
 
   private cancel(e: PointerEvent) {
     this.finishEdit();
+    this.placing = false;
     this.fingers.delete(e.pointerId);
     this.clearLongPress();
     if (this.boxing) { this.boxing = false; this.t.setBox(null); }

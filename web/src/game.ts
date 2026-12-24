@@ -95,6 +95,8 @@ export class Game {
   /** RA2's Follow (F): the actor the view stays on until the player moves the view. */
   private follow: number | null = null;
   private cursorSeq = 0;
+  /** Touch placement is a drag (touch.ts). Only the phone app turns it on; the website keeps tap to place. */
+  touchPlaceDrag = false;
   private lastCursorKey = "";
   private cursorInFlight = false;
   /** When the hovered cell (or what is on it) last changed without the cursor answer yet. */
@@ -1280,6 +1282,8 @@ export class Game {
     new TouchControls(c, {
       editor: () => this.editor?.active ? this.editor.state.tool === "pan" ? "pan" : "edit" : null,
       editorPointer: (event, wx, wy) => this.editor?.pointer(event, wx, wy, BTN_LEFT, 0),
+      placeDrag: () => this.touchPlaceDrag && this.ui?.mode === "place",
+      aimAt: (wx, wy) => this.client.send({ type: "cursor", x: wx, y: wy, mods: 0, seq: -1 }),
       toWorld: (x, y) => this.toWorld(x, y),
       ownAt: (wx, wy) => { const s = this.client.cur; const a = s && this.actorAt(wx, wy, s); return !!(s && a && this.ownSelectable(s, a)); },
       hasSelection: () => this.overlay.selected.size > 0,

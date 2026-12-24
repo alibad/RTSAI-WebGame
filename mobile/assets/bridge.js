@@ -122,6 +122,8 @@
     const over = ui?.win === 'Won' || ui?.win === 'Lost';
     const playing = s.phase === 'playing' && !over && !window.game?.sandboxMatch && !window.game?.replayMatch;
     if (window.game && playing !== s.uiHidden) s.set({ uiHidden: playing });
+    // Placing a building is a drag in the app: its outline follows the finger (web/src/touch.ts). The website keeps tap.
+    if (window.game) window.game.touchPlaceDrag = true;
     // The page keeps a column free for its sidebar (web/src/App.tsx sizes the canvas by --sidebar-w) even while its HUD
     // is hidden: give that column to the battlefield during a match.
     const root = document.documentElement.style;
