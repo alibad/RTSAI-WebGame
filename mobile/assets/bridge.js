@@ -19,6 +19,7 @@
       .oc-root.has-mission { padding-left: calc(max(12px, env(safe-area-inset-left)) + 332px) !important; }
       .oc-root.has-mission .oc-tiles { grid-template-columns: 1fr 1fr !important; }
       .oc-root.has-mission .oc-board { display: none !important; }
+      .oc-root button { min-height: 46px; }
     }
     /* The app's own menus cover the page's before a match and while one loads: do not draw the page's underneath. Their
        full-screen moving, filtered pictures cost memory iOS counts against the page, just as a match ends. */
