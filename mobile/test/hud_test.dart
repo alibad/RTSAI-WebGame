@@ -179,7 +179,7 @@ void main() {
     final online = GameState.fromJson({...sample(), 'radar': true});
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: Minimap(state: online, picture: MinimapPicture(), run: sent.add)))));
     final box = tester.getRect(find.byType(Container).first);
-    await tester.tapAt(box.topLeft + const Offset(3 + 34, 3 + 68));
+    await tester.tapAt(box.topLeft + const Offset(3 + 33, 3 + 66));
     await tester.pump();
     expect(sent.first['do'], 'lookAt');
     expect((sent.first['x'] as double), closeTo(.25, .01));

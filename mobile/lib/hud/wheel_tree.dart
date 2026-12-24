@@ -125,7 +125,7 @@ List<WheelNode> buildWheel(GameState s, Run run) {
           WheelNode('Whole army', color: ac, action: () => run({'do': 'selectAll'})),
           WheelNode('On screen', color: ac, action: () => run({'do': 'selectOnScreen'})),
           for (var i = 0; i < 4; i++)
-            WheelNode('Group ${i + 1}', color: ac,
+            WheelNode('Squad ${i + 1}', color: ac,
                 sub: (i < s.groups.length && s.groups[i] > 0) ? '${s.groups[i]} units' : 'empty',
                 action: () => run({'do': 'group', 'index': i, 'action': 'select'}),
                 onHold: () => run({'do': 'group', 'index': i, 'action': 'create'})),

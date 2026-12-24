@@ -1,6 +1,6 @@
 // The minimap at the top right: the radar picture the page sends (assets/bridge.js, at most once a second) with the
 // camera's frame drawn over it. Touch it or drag across it to move the camera; hold it with units selected to send
-// them there. Without a working radar building it stays dark, as in the desktop game. The arrow under it folds it away.
+// them there. Without a working radar building it stays dark, as in the desktop game.
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -32,7 +32,7 @@ class MinimapPicture extends ChangeNotifier {
 Size minimapSize(double aspect, double side) => aspect >= 1 ? Size(side, side / aspect) : Size(side * aspect, side);
 
 class Minimap extends StatefulWidget {
-  const Minimap({super.key, required this.state, required this.picture, required this.run, this.side = 136});
+  const Minimap({super.key, required this.state, required this.picture, required this.run, this.side = 132});
 
   final GameState state;
   final MinimapPicture picture;
@@ -44,60 +44,49 @@ class Minimap extends StatefulWidget {
 }
 
 class _MinimapState extends State<Minimap> {
-  bool _folded = false;
-
-  void _at(Offset local, Size size, String what) {
+  void _at(Offset local, Size box, Size map, String what) {
     if (!widget.state.radar) return;
-    local -= const Offset(3, 3);
-    final x = (local.dx / size.width).clamp(0.0, 1.0), y = (local.dy / size.height).clamp(0.0, 1.0);
+    // The picture sits centred in the square frame: measure from its own corner.
+    final o = Offset((box.width - map.width) / 2, (box.height - map.height) / 2);
+    final p = local - o;
+    final x = (p.dx / map.width).clamp(0.0, 1.0), y = (p.dy / map.height).clamp(0.0, 1.0);
     widget.run({'do': what, 'x': x, 'y': y});
   }
 
   @override
   Widget build(BuildContext context) {
-    final fold = GestureDetector(
-      onTap: () => setState(() => _folded = !_folded),
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 44,
-        height: 26,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: const Color(0x88000000), borderRadius: BorderRadius.circular(13)),
-        child: Icon(_folded ? Icons.map_outlined : Icons.expand_less, color: const Color(0xFFE9E2CF), size: 18),
-      ),
-    );
-    if (_folded) return fold;
     return ListenableBuilder(
       listenable: widget.picture,
       builder: (context, _) {
-        final size = minimapSize(widget.picture.aspect, widget.side);
-        return Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-          GestureDetector(
-            onPanDown: (d) => _at(d.localPosition, size, 'lookAt'),
-            onPanUpdate: (d) => _at(d.localPosition, size, 'lookAt'),
-            onLongPressStart: widget.state.selected > 0
-                ? (d) {
-                    HapticFeedback.mediumImpact();
-                    _at(d.localPosition, size, 'orderAt');
-                  }
-                : null,
-            child: Container(
-              width: size.width + 6,
-              height: size.height + 6,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: const Color(0xCC020302),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0x66E9E2CF)),
-              ),
-              child: widget.state.radar && widget.picture.image != null
-                  ? CustomPaint(size: size, painter: MinimapPainter(widget.picture.image!, widget.state.view))
-                  : const _Offline(),
+        final map = minimapSize(widget.picture.aspect, widget.side);
+        final online = widget.state.radar && widget.picture.image != null;
+        // The frame takes the map's own shape, so there are no empty bands; without radar it is a plain square.
+        final frame = widget.state.radar ? map : Size(widget.side, widget.side * .75);
+        return GestureDetector(
+          onPanDown: (d) => _at(d.localPosition - const Offset(3, 3), frame, map, 'lookAt'),
+          onPanUpdate: (d) => _at(d.localPosition - const Offset(3, 3), frame, map, 'lookAt'),
+          onLongPressStart: widget.state.selected > 0
+              ? (d) {
+                  HapticFeedback.mediumImpact();
+                  _at(d.localPosition - const Offset(3, 3), frame, map, 'orderAt');
+                }
+              : null,
+          child: Container(
+            width: frame.width + 6,
+            height: frame.height + 6,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: const Color(0xE6050807),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0x66E9E2CF), width: 1),
+              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 8)],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: online ? CustomPaint(size: map, painter: MinimapPainter(widget.picture.image!, widget.state.view)) : const _Offline(),
             ),
           ),
-          const SizedBox(height: 4),
-          fold,
-        ]);
+        );
       },
     );
   }

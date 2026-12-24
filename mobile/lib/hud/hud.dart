@@ -101,7 +101,9 @@ class _GameHudState extends State<GameHud> {
             ),
           ),
         ),
-      // Groups: tap selects, hold saves the selection.
+      // Squads at the left edge: only the ones the player saved, each with how many units it holds, and "+ Squad" while
+      // units are selected and a slot is free. Tap a squad to select it (twice to jump to it); hold it to put the
+      // current selection in its place. Nothing shows until there is something to save.
       Positioned(
         left: 8,
         top: 0,
@@ -110,54 +112,61 @@ class _GameHudState extends State<GameHud> {
           child: Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (var i = 0; i < 4; i++)
+                if (i < s.groups.length && s.groups[i] > 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: SquadButton(
+                      number: i + 1,
+                      count: s.groups[i],
+                      onTap: () => widget.run({'do': 'group', 'index': i, 'action': 'select'}),
+                      onHold: s.selected > 0
+                          ? () {
+                              HapticFeedback.mediumImpact();
+                              widget.run({'do': 'group', 'index': i, 'action': 'create'});
+                            }
+                          : null,
+                    ),
+                  ),
+              if (s.selected > 0 && freeSquad(s.groups) != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: _GroupButton(
-                    index: i,
-                    count: i < s.groups.length ? s.groups[i] : 0,
-                    onTap: () => widget.run({'do': 'group', 'index': i, 'action': 'select'}),
-                    onHold: () {
-                      HapticFeedback.mediumImpact();
-                      widget.run({'do': 'group', 'index': i, 'action': 'create'});
-                    },
-                  ),
+                  child: NewSquadButton(onTap: () {
+                    HapticFeedback.mediumImpact();
+                    widget.run({'do': 'group', 'index': freeSquad(s.groups), 'action': 'create'});
+                  }),
                 ),
             ]),
           ),
         ),
       ),
-      // Pause, always in reach at the top right. Quitting is on the pause screen, behind a question.
+      // The top right: the minimap in the corner, and beside it the pause button with the mission's objectives under it.
       Positioned(
-        top: 4,
-        right: 8,
-        child: SafeArea(
-          child: Semantics(
-            button: true,
-            label: 'Pause',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                widget.run({'do': 'pause'});
-              },
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
-                child: const Icon(Icons.pause_rounded, color: Color(0xFFFFFFFF), size: 26),
-              ),
-            ),
-          ),
-        ),
-      ),
-      // Minimap under the pause button at the top right, and the objectives beside it: below it the open list would run
-      // under the wheel's button.
-      Positioned(
-        top: 50,
+        top: 6,
         right: 8,
         child: SafeArea(
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.only(top: 10, right: 6), child: ObjectivesChip(goals: s.goals)),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+              Semantics(
+                button: true,
+                label: 'Pause',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    widget.run({'do': 'pause'});
+                  },
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                    child: const Icon(Icons.pause_rounded, color: Color(0xFFFFFFFF), size: 26),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              ObjectivesChip(goals: s.goals),
+            ]),
+            const SizedBox(width: 8),
             Minimap(state: s, picture: widget.minimap, run: widget.run),
           ]),
         ),
@@ -321,22 +330,66 @@ class _PowerBar extends StatelessWidget {
   }
 }
 
-class _GroupButton extends StatelessWidget {
-  const _GroupButton({required this.index, required this.count, required this.onTap, required this.onHold});
-  final int index, count;
-  final VoidCallback onTap, onHold;
+/// The first squad slot with nothing in it, or null when all four are used.
+int? freeSquad(List<int> groups) {
+  for (var i = 0; i < 4; i++) {
+    if (i >= groups.length || groups[i] == 0) return i;
+  }
+  return null;
+}
+
+class SquadButton extends StatelessWidget {
+  const SquadButton({super.key, required this.number, required this.count, required this.onTap, this.onHold});
+  final int number, count;
+  final VoidCallback onTap;
+  final VoidCallback? onHold;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        onLongPress: onHold,
+        child: Container(
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            color: const Color(0xA6000000),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0x55E9E2CF)),
+          ),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('Squad $number', style: const TextStyle(color: Color(0xFFF2E3B3), fontSize: 10.5, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Icon(Icons.groups_rounded, size: 15, color: Color(0xFFFFFFFF)),
+              const SizedBox(width: 3),
+              Text('$count', style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 15, fontWeight: FontWeight.w700)),
+            ]),
+          ]),
+        ),
+      );
+}
+
+class NewSquadButton extends StatelessWidget {
+  const NewSquadButton({super.key, required this.onTap});
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
-        onLongPress: onHold,
         child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(color: Color.fromRGBO(0, 0, 0, count > 0 ? .6 : .32), borderRadius: BorderRadius.circular(12)),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('${index + 1}', style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 17, fontWeight: FontWeight.w700)),
-            Text(count > 0 ? '$count' : 'hold', style: const TextStyle(color: Color(0xFFCFD8C0), fontSize: 11)),
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            color: const Color(0x66000000),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xAA9FCF7F), width: 1.5),
+          ),
+          child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.add_rounded, size: 20, color: Color(0xFF9FCF7F)),
+            Text('Squad', style: TextStyle(color: Color(0xFF9FCF7F), fontSize: 11, fontWeight: FontWeight.w700)),
           ]),
         ),
       );
@@ -351,7 +404,16 @@ class _WheelButton extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         width: 72,
         height: 72,
-        child: CustomPaint(painter: _ButtonPainter(progress, ready)),
+        // The wheel opens on Build, so the button says Build: its other areas (units, powers, orders) are one tap in.
+        child: CustomPaint(
+          painter: _ButtonPainter(progress, ready),
+          child: const Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.construction_rounded, color: Color(0xFFFFFFFF), size: 26),
+              Text('Build', style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 11, fontWeight: FontWeight.w700, height: 1.1)),
+            ]),
+          ),
+        ),
       );
 }
 
@@ -369,13 +431,6 @@ class _ButtonPainter extends CustomPainter {
     if (progress > 0) {
       c.drawArc(Rect.fromCircle(center: o, radius: r + 3), -math.pi / 2, 2 * math.pi * progress, false,
           Paint()..style = PaintingStyle.stroke..strokeWidth = 4..color = const Color(0xFFD9A441));
-    }
-    final p = Paint()..style = PaintingStyle.stroke..strokeWidth = 3..color = const Color(0xFFFFFFFF);
-    c.drawCircle(o, r * .42, p);
-    c.drawCircle(o, 3, Paint()..color = const Color(0xFFFFFFFF));
-    for (var i = 0; i < 4; i++) {
-      final a = i * math.pi / 2;
-      c.drawLine(o + Offset(math.cos(a), math.sin(a)) * r * .42, o + Offset(math.cos(a), math.sin(a)) * r * .62, p);
     }
   }
 
