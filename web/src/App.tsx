@@ -14,6 +14,7 @@ import { ARENA, Sandbox, parseSandboxUrl } from "./sandbox";
 import { EditorController } from "./editor";
 import { missionOperation, missionPlacements, type MissionSpec } from "./mission";
 import { firstBattleOffered, firstBattleScenario } from "./first-battle";
+import { campaign, launchable } from "./campaign";
 import { CoachPanel } from "./ui/Coach";
 import { Annotations } from "./ui/Annotations";
 import { installTelemetry } from "./net/telemetry";
@@ -172,7 +173,8 @@ export default function App() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const g = new Game(canvasRef.current!);
-    Object.assign(window as object, { game: g, store: useStore });
+    // rtsai: what the phone app's own menus need from the page beyond game and store (mobile/assets/bridge.js).
+    Object.assign(window as object, { game: g, store: useStore, rtsai: { campaign, launchable, firstBattleOffered, firstBattleScenario } });
     const only = params.get("only") ?? (params.get("shot") === "1" ? "r2" : null);
     if (only) g.renderer.actorFilter = (t) => g.client.str(t).startsWith(only);
     setGame(g);

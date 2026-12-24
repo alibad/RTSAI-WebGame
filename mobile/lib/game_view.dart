@@ -12,9 +12,11 @@ import 'benchmark.dart';
 import 'hud/game_state.dart';
 import 'hud/hud.dart';
 import 'hud/minimap.dart';
+import 'menu/menu_data.dart';
+import 'menu/menus.dart';
 
 class GameView extends StatefulWidget {
-  const GameView({super.key, required this.url, required this.sourceLabel, this.benchmark = false});
+  const GameView({super.key, required this.url, required this.sourceLabel, this.benchmark = false, this.onTests});
 
   /// Play mode draws the app's own controls (lib/hud) and hides the web HUD; the benchmark leaves the page as it is.
   bool get mobileUi => !benchmark;
@@ -22,6 +24,11 @@ class GameView extends StatefulWidget {
   final Uri url;
   final String sourceLabel;
   final bool benchmark;
+
+  /// Set when the game is the app's first screen (lib/main.dart): the app's menus link to the speed test with it, and
+  /// there is no close button, as there is nothing behind the game to go back to.
+  final VoidCallback? onTests;
+  bool get standalone => onTests != null;
 
   @override
   State<GameView> createState() => _GameViewState();
@@ -37,6 +44,8 @@ class _GameViewState extends State<GameView> {
   GameState _game = GameState.empty();
   final IconCache _icons = IconCache();
   final MinimapPicture _minimap = MinimapPicture();
+  MenuData? _menu;
+  final Map<String, Uint8List> _previews = {};
 
   @override
   void initState() {
@@ -102,6 +111,10 @@ class _GameViewState extends State<GameView> {
         setState(() => _game = GameState.fromJson(m));
       case 'icon':
         _icons.add(m['key'] as String, m['data'] as String);
+      case 'menu':
+        setState(() => _menu = MenuData(m));
+      case 'preview':
+        setState(() => _previews[m['id'] as String] = base64Decode(m['data'] as String));
       case 'minimap':
         _minimap.add(m['data'] as String, (m['aspect'] as num?)?.toDouble() ?? 1);
     }
@@ -184,7 +197,19 @@ class _GameViewState extends State<GameView> {
       body: Stack(children: [
         Positioned.fill(child: WebViewWidget(controller: _web)),
         if (widget.mobileUi) Positioned.fill(child: GameHud(state: _game, icons: _icons, run: _send, minimap: _minimap)),
-        Positioned(
+        // The app's own menus cover the page's while it starts, between matches and while a match is built.
+        if (widget.mobileUi && const {'boot', 'setup', 'loading'}.contains(_game.phase))
+          Positioned.fill(
+            child: MenuLayer(
+              phase: _game.phase,
+              data: _menu,
+              previews: _previews,
+              run: _send,
+              backdrop: NetworkImage(widget.url.resolve('menu/backdrop.webp').toString()),
+              onTests: widget.onTests,
+            ),
+          ),
+        if (!(widget.standalone && widget.mobileUi)) Positioned(
           top: 6,
           // In a match and on its result screen the corner is free. On the page's own menus its Multiplayer button is
           // there, and in a replay its sidebar: sit just left of them.

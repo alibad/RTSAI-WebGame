@@ -164,12 +164,69 @@
     };
   };
 
+
+  // The app's own menus before a match (lib/menu): what they offer comes from the page's setup (nations, maps,
+  // opponents), its campaign (window.rtsai, App.tsx) and the player's saved progress, sent when it changes. Map pictures
+  // go once each, when the page has drawn them.
+  let lastMenu = '';
+  const sentPreviews = new Set();
+  const completed = () => { try { return JSON.parse(localStorage.getItem('rtsai.missions.completed') ?? '{}'); } catch (e) { return {}; } };
+  const menuSnapshot = (s) => {
+    const setup = s.setup;
+    if (!setup) return null;
+    const app = window.rtsai ?? {};
+    const ids = (setup.missions ?? []).map((m) => m.id);
+    const done = completed();
+    const story = app.campaign;
+    const mission = (id) => (setup.missions ?? []).find((m) => m.id === id);
+    const chapter = (id) => {
+      const m = mission(id), c = story?.chapters?.[id];
+      if (!m && !c) return null;
+      return { id, title: c?.title ?? m?.title ?? id, location: c?.location ?? '', intro: c?.intro ?? m?.briefing ?? '',
+        faction: m?.faction ?? '', done: !!done[id], playable: app.launchable ? app.launchable(id, ids) : !!m };
+    };
+    const arcs = story ? story.arcs.map((a) => ({ title: a.title, act: a.act ?? '', chapters: a.missions.map(chapter).filter(Boolean) })) : [];
+    const inArcs = new Set(arcs.flatMap((a) => a.chapters.map((c) => c.id)));
+    const loose = ids.filter((id) => !inArcs.has(id)).map(chapter).filter((c) => c && c.playable);
+    if (loose.length) arcs.push({ title: 'Operations', act: '', chapters: loose });
+    return {
+      type: 'menu', classic: setup.modId === 'rtsai-classic-core',
+      factions: setup.factions.filter((f) => !f.random).map((f) => ({ id: f.id, name: f.name, side: f.side ?? '', description: f.description ?? '' })),
+      maps: (setup.maps ?? []).filter((m) => (m.slots?.length ?? 0) >= 2).map((m) => ({ id: m.id, title: m.title, players: m.players })),
+      bots: (setup.bots ?? []).map((b) => ({ type: b.type, name: b.name })),
+      firstBattle: !!(app.firstBattleOffered && app.firstBattleOffered(setup)),
+      // A page built before window.rtsai existed: the missions it knows, in its order, with their own briefings.
+      campaign: story ? { title: story.title ?? 'Campaign', arcs } : (ids.length ? { title: 'Campaign', arcs: [{ title: 'Operations', act: '', chapters: ids.map(chapter).filter(Boolean) }] } : null),
+      prepared: s.preparedMap ?? '', artReady: (s.sheets?.uploaded ?? 0) >= (s.sheets?.total ?? 0),
+      mapError: s.preparedMap ? (s.mapErrors?.[s.preparedMap] ?? '') : '',
+    };
+  };
+  const sendPreviews = (s) => {
+    for (const [id, url] of Object.entries(s.previews ?? {})) {
+      if (!url || sentPreviews.has(id)) continue;
+      sentPreviews.add(id);
+      fetch(url).then((r) => r.blob()).then((blob) => new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).split(',')[1] ?? '');
+        r.onerror = reject;
+        r.readAsDataURL(blob);
+      })).then((data) => post({ type: 'preview', id, data })).catch(() => sentPreviews.delete(id));
+    }
+  };
+  const optionDefaults = (setup) => Object.fromEntries((setup.options ?? []).map((o) => [o.id, o.default]));
+
   const tick = () => {
     const snap = snapshot();
     if (snap) {
       const text = JSON.stringify(snap);
       if (text !== last) { last = text; post(snap); }
       if (snap.phase === 'playing') sendMinimap(window.store.getState().info);
+      const st = window.store.getState();
+      if (snap.phase === 'setup' || snap.phase === 'loading') {
+        const m = menuSnapshot(st);
+        if (m) { const t = JSON.stringify(m); if (t !== lastMenu) { lastMenu = t; post(m); } }
+        sendPreviews(st);
+      }
       const icons = window.store.getState().icons ?? {};
       const wanted = [...snap.catalog.flatMap((c) => c.items.map((i) => i.name)), ...snap.powers.map((p) => `$power:${p.key}`)];
       for (const key of wanted) if (icons[key] && !sentIcons.has(key)) { sentIcons.add(key); iconData(key, icons[key]); }
@@ -212,6 +269,44 @@
           break;
         }
         case 'ccChecked': g.cc?.acknowledgeOutcome(); break;
+        case 'preview': g.preview(c.map); break;
+        case 'prepare': {
+          if (c.factions) g.wantFactions(c.factions, c.factions[0]);
+          g.prepare(c.map);
+          break;
+        }
+        case 'startSkirmish': {
+          const setup = window.store.getState().setup;
+          const map = setup?.maps.find((m) => m.id === c.map);
+          if (!map) break;
+          const colors = ['2A6FDB', 'FF4848', 'F5B400', '3FB950', 'B25BFF', 'FF8A3D', '35C4D0', 'E85D9A'];
+          const players = [{ slot: map.slots[0], faction: c.faction, color: colors[0] },
+            ...(c.opponents ?? []).slice(0, map.slots.length - 1).map((o, i) => ({ slot: map.slots[i + 1], faction: o.faction, bot: o.bot, color: colors[i + 1], doctrine: 'standard' }))];
+          g.start(JSON.stringify({ map: map.id, seed: Math.floor(Math.random() * 1e9), players,
+            options: { ...optionDefaults(setup), cheats: 'False', 'rtsai-cocommander': 'True' } }));
+          break;
+        }
+        case 'startMission': {
+          const m = window.store.getState().setup?.missions?.find((x) => x.id === c.id);
+          if (!m) break;
+          try { sessionStorage.setItem('rtsai.campaign.next', m.id); } catch (e) { /* private mode */ }
+          g.start(JSON.stringify({ map: m.id, mission: m.id, seed: 2026,
+            players: [{ slot: m.slot, faction: m.faction, color: '2A6FDB' }],
+            options: { difficulty: c.difficulty ?? 'normal', startingcash: '10000', fog: 'True', explored: 'False' } }));
+          break;
+        }
+        case 'prepareMission': {
+          const m = window.store.getState().setup?.missions?.find((x) => x.id === c.id);
+          if (!m) break;
+          g.wantFactions(null, m.faction); g.preview(m.id); g.prepare(m.id);
+          break;
+        }
+        case 'firstBattle': {
+          const setup = window.store.getState().setup;
+          const sc = setup && window.rtsai?.firstBattleScenario?.(setup);
+          if (sc) { g.cc?.setEnabled?.(true); g.start(JSON.stringify(sc)); }
+          break;
+        }
         case 'pause': g.setPaused(!window.store.getState().paused); break;
         case 'quit': g.quit(); break;
       }
