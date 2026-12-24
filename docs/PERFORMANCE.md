@@ -118,7 +118,26 @@ iPhone simulator, 24 December 2026, the three battles one after another in one l
 | After leaving a match | 544-625 | 96 |
 
 Frame rate and tick times did not change. The web process itself is only about 35 MB smaller in the simulator, which
-does not count textures there. A real iPhone is still to be measured. Without `?art=` nothing changes.
+does not count textures there. Without `?art=` nothing changes.
+
+iPhone 17 Pro Max, the same evening, one install, three finished launches (six battles):
+
+| | Before | `?art=192` |
+|---|---|---|
+| Page process in a skirmish | 1.59 GB | 1.32 GB (1.5 GB in one launch) |
+| Just after leaving a match | up to 1.93 GB | 1.2-1.45 GB |
+| Highest at any time | 1.93 GB | 1.80 GB, for 3 seconds as battle-originals ended |
+| iOS closed the page | skirmish 3 of 5, battle-originals 2 of 2 | 0 of 6 battles |
+| Frame rate, ticks | 60 fps | 60 fps, median tick 6-15 ms |
+
+So the phone seems to count textures. A fourth launch gave no result file; the phone was in use, and a page closed by
+iOS would have left one. battle-originals ended at 38 seconds with the match left, which only a tap does; the simulator
+plays it to the end. WASM memory still grows from match to match (406, 487, 583 MB), so a long session is still to be
+measured.
+
+The 3-second peak (1.57 to 1.80 GB) is probably the result screen: its turning rays are 1400 points square, about 70 MB
+at the phone's 3x, with a mask as big, and a full-screen blur behind. The app now hides both (`mobile/assets/bridge.js`).
+Not yet measured on the phone.
 
 Building the runtime on an Apple silicon Mac: Grpc.Tools 2.69 ships only an Intel `protoc`, which needs Rosetta. Without
 it, set `PROTOBUF_PROTOC` to a native protoc and `SKIP_PROTOC=1` (the engine's pre-generated files) for `dotnet publish`.

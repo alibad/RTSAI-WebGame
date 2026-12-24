@@ -23,7 +23,11 @@
     }
     /* The app's own menus cover the page's before a match and while one loads: do not draw the page's underneath. Their
        full-screen moving, filtered pictures cost memory iOS counts against the page, just as a match ends. */
-    html[data-app-menu] #root > div > :not(canvas) { display: none !important; }`;
+    html[data-app-menu] #root > div > :not(canvas) { display: none !important; }
+    /* The result screen's turning rays (1400 points square, so about 70 MB at 3x, and a mask as big) and its full-screen
+       blur came just as a match ends, when the page is at its largest: +0.23 GB on an iPhone 17 Pro Max. */
+    .oc-rays { display: none !important; }
+    .oc-backdrop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }`;
     document.head.append(css);
   };
   if (document.head) page(); else addEventListener('DOMContentLoaded', page);

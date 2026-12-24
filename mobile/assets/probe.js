@@ -48,9 +48,9 @@
         bootMs: Math.round(performance.now()),
       };
       post({ type: 'env', env });
-      // As in the app (bridge.js): the page's own menus are not drawn, since the app's cover them.
+      // As in the app (bridge.js): the page's own menus are not drawn, since the app's cover them, and a plain result screen.
       const css = document.createElement('style');
-      css.textContent = 'html[data-app-menu] #root > div > :not(canvas) { display: none !important; }';
+      css.textContent = 'html[data-app-menu] #root > div > :not(canvas) { display: none !important; } .oc-rays { display: none !important; } .oc-backdrop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }';
       document.head.append(css);
       window.store.subscribe((s) => document.documentElement.toggleAttribute('data-app-menu', s.phase !== 'playing'));
       window.__stats = null;
