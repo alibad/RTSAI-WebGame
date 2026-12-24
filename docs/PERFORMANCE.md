@@ -85,6 +85,22 @@ step. The battles hold about 235 MB of managed objects at their peak at any of t
 or a smaller growth step, not a lower limit. The 40% slower battle ticks at 128m seen earlier did not appear here;
 tick times on a real phone are still to be measured.
 
+A phone runtime with smaller growth steps (`-p:MemoryGrowthStep=0.05`, at most 32 MB a step, instead of 20% and 96 MB)
+trims the big battles further. Same simulator and 128m limit, 24 December 2026, each scenario alone in a fresh launch.
+Both runtimes were built on the same Mac from the same sources (engine 8dfa3b12, mod 8c19af63); in `dotnet.native.js`
+only the two step settings differ:
+
+| Scenario | Default step, peak MB / median tick ms | 0.05 step |
+|---|---|---|
+| skirmish-public (3 runs) | 338-339 / 2.0-2.1 | 338-340 / 2.1 |
+| battle-originals (2 runs) | 476, 476 / 2.9-3.0 | 422, 443 / 3.0-3.1 |
+| battle-200 (2 runs) | 476, 476 / 5.9-6.9 | 442, 442 / 5.8-6.1 |
+
+Ticks at the 95th percentile, frame rate and start time did not change. The web game keeps Emscripten's defaults.
+
+Building the runtime on an Apple silicon Mac: Grpc.Tools 2.69 ships only an Intel `protoc`, which needs Rosetta. Without
+it, set `PROTOBUF_PROTOC` to a native protoc and `SKIP_PROTOC=1` (the engine's pre-generated files) for `dotnet publish`.
+
 ## Garbage per tick
 
 Every byte a tick allocates is collected later. In the worker that collection pauses the tick. So the less garbage a
