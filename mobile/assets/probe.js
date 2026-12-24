@@ -12,6 +12,21 @@
     }
   };
   const st = () => window.store.getState();
+  // Is there sound? The page's audio state, what is playing, and the loudest sample that left the mixer since last asked.
+  let tap = null;
+  const sound = () => {
+    try {
+      const a = window.game.audio, ctx = a.ctx;
+      if (!ctx) return { state: 'none' };
+      if (!tap || tap.ctx !== ctx) {
+        const node = ctx.createAnalyser(); node.fftSize = 32768; a.master.connect(node);
+        tap = { ctx, node, buf: new Float32Array(node.fftSize) };
+      }
+      tap.node.getFloatTimeDomainData(tap.buf);
+      let peak = 0; for (const v of tap.buf) if (Math.abs(v) > peak) peak = Math.abs(v);
+      return { state: ctx.state, time: Math.round(ctx.currentTime * 10) / 10, sounds: a.playing.size, music: a.streams.size, peak: Math.round(peak * 1000) / 1000 };
+    } catch (e) { return { state: `error: ${e}`.slice(0, 80) }; }
+  };
   window.__rtsaiProbe = async (scenarios, seconds) => {
     const results = [];
     try {
@@ -52,6 +67,7 @@
               // What the WASM memory holds: the GC heap, the sprite sheets kept on the engine's side, and the gaps.
               heapMB: Math.round(window.__stats?.heapSizeMB ?? 0), textureMB: Math.round(window.__stats?.textureMB ?? 0),
               fragmentedMB: Math.round(window.__stats?.fragmentedMB ?? 0),
+              audio: sound(),
               tick: window.game.client.cur?.header.tick ?? 0, actors: window.game.client.cur?.actors.length ?? 0,
             };
             r.samples.push(sample);
@@ -59,6 +75,7 @@
           }
           r.ticks = (window.game.client.cur?.header.tick ?? 0) - tick0;
           r.textures = window.game.renderer.textures.size;
+          post({ type: 'status', text: `${name}: leaving the match` });
           window.game.quit();
           await sleep(2000);
           r.texturesAfterQuit = window.game.renderer.textures.size;

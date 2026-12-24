@@ -34,6 +34,7 @@ class _GameViewState extends State<GameView> {
   Map<String, dynamic>? _last;
   Timer? _devicePoll;
   bool _probeStarted = false;
+  Map<String, dynamic>? _unfinished; // the battle being played, as sampled so far
   GameState _game = GameState.empty();
   final IconCache _icons = IconCache();
   final MinimapPicture _minimap = MinimapPicture();
@@ -138,9 +139,12 @@ class _GameViewState extends State<GameView> {
           run.env = Map<String, dynamic>.from(m['env'] as Map);
         case 'sample':
           _last = Map<String, dynamic>.from(m['sample'] as Map);
+          if (_unfinished?['scenario'] != m['scenario']) _unfinished = {'scenario': m['scenario'], 'samples': <Map<String, dynamic>>[]};
+          (_unfinished!['samples'] as List).add(_last!);
           _status = '${m['scenario']}: ${_last!['t']} / $benchmarkSeconds s';
         case 'scenario':
           run.scenarios.add(Map<String, dynamic>.from(m['result'] as Map));
+          _unfinished = null;
         case 'done':
           run.finished = true;
           _finish();
@@ -159,6 +163,8 @@ class _GameViewState extends State<GameView> {
       return;
     }
     run.webContentKilled = true;
+    // The page dies with its own record of the battle: keep the samples it had sent.
+    if (_unfinished != null) run.scenarios.add({..._unfinished!, 'webContentKilled': true});
     run.failure = 'iOS ended the web view process during ${_status.isEmpty ? 'loading' : _status}';
     run.finished = true;
     _finish();

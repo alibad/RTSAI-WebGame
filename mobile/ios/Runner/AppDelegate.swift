@@ -55,6 +55,8 @@ enum DeviceInfo {
       "thermalState": thermal,
       "lowPowerMode": ProcessInfo.processInfo.isLowPowerModeEnabled,
       "cpuCount": ProcessInfo.processInfo.activeProcessorCount,
+      // A phone test picks one battle at launch; Dart does not see the environment on iOS (lib/benchmark.dart).
+      "scenario": ProcessInfo.processInfo.environment["RTSAI_SCENARIO"] ?? "",
     ]
   }
 

@@ -11,15 +11,19 @@ import 'package:path_provider/path_provider.dart';
 const allScenarios = ['skirmish-public', 'battle-originals', 'battle-200'];
 
 /// One scenario alone (`--dart-define=RTSAI_SCENARIO=battle-200`): WebAssembly memory never shrinks, so in a run of all
-/// three the later figures include what the earlier matches left.
+/// three the later figures include what the earlier matches left. A phone test can also pick it at launch, without a new
+/// build: `xcrun devicectl device process launch -e '{"RTSAI_SCENARIO":"battle-200"}' ...`.
 const onlyScenario = String.fromEnvironment('RTSAI_SCENARIO');
 const benchmarkScenarios = onlyScenario == '' ? allScenarios : [onlyScenario];
 const benchmarkSeconds = 60;
 
-Future<List<Map<String, dynamic>>> loadScenarios() async => [
-      for (final name in benchmarkScenarios)
-        {...jsonDecode(await rootBundle.loadString('assets/scenarios/$name.json')) as Map<String, dynamic>, '__name': name},
-    ];
+Future<List<Map<String, dynamic>>> loadScenarios() async {
+  final atLaunch = (await deviceInfo())['scenario'] as String? ?? '';
+  return [
+    for (final name in atLaunch.isEmpty ? benchmarkScenarios : [atLaunch])
+      {...jsonDecode(await rootBundle.loadString('assets/scenarios/$name.json')) as Map<String, dynamic>, '__name': name},
+  ];
+}
 
 const _device = MethodChannel('rtsai/device');
 
