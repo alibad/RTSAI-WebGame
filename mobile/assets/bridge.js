@@ -5,6 +5,9 @@
 // Injected by lib/game_view.dart; reports through the RtsaiUi channel; the app calls window.__rtsaiUi.run({...}).
 (() => {
   if (window.__rtsaiUi) return;
+  // WebKit keeps its own audio session for the page, which the ringer switch mutes whatever the app asks for
+  // (AppDelegate.swift). Ask for sound as a video player does: heard with the phone on silent.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older iOS */ }
   const post = (m) => { try { RtsaiUi.postMessage(JSON.stringify(m)); } catch (e) { /* not in the app */ } };
   const sentIcons = new Set();
 

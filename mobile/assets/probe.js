@@ -12,6 +12,7 @@
     }
   };
   const st = () => window.store.getState();
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* as in bridge.js */ }
   // Is there sound? The page's audio state, what is playing, and the loudest sample that left the mixer since last asked.
   let tap = null;
   const sound = () => {
@@ -24,7 +25,7 @@
       }
       tap.node.getFloatTimeDomainData(tap.buf);
       let peak = 0; for (const v of tap.buf) if (Math.abs(v) > peak) peak = Math.abs(v);
-      return { state: ctx.state, time: Math.round(ctx.currentTime * 10) / 10, sounds: a.playing.size, music: a.streams.size, peak: Math.round(peak * 1000) / 1000 };
+      return { state: ctx.state, session: navigator.audioSession?.type ?? 'none', time: Math.round(ctx.currentTime * 10) / 10, sounds: a.playing.size, music: a.streams.size, peak: Math.round(peak * 1000) / 1000 };
     } catch (e) { return { state: `error: ${e}`.slice(0, 80) }; }
   };
   // The sprite sheets and other textures the page keeps on the graphics chip (RGBA, 4 bytes a pixel): outside the
