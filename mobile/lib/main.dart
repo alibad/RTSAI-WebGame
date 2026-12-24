@@ -48,8 +48,44 @@ class RtsaiTestApp extends StatelessWidget {
         title: 'RTS AI',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(colorSchemeSeed: _steel, scaffoldBackgroundColor: _sand, useMaterial3: true),
-        home: const HomePage(),
+        // Players land in the game, on its own menus. A hands-off test, or a build without the game inside (a
+        // development build), opens the test page instead.
+        home: autotest.isEmpty && bundledGame() != null ? const GameLauncher() : const HomePage(),
       );
+}
+
+/// Starts the in-app server for the bundled game and opens it as the app's first screen.
+class GameLauncher extends StatefulWidget {
+  const GameLauncher({super.key});
+
+  @override
+  State<GameLauncher> createState() => _GameLauncherState();
+}
+
+class _GameLauncherState extends State<GameLauncher> {
+  (Uri, String)? _target;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      final origin = await GameServer(bundledGame()!).start();
+      final target = withGc(origin.replace(queryParameters: {'profile': 'public', 'runtime': 'aot', 'private': '0'}), 'bundled', bundled: true);
+      if (mounted) setState(() => _target = target);
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _target;
+    if (t == null) return const ColoredBox(color: Color(0xFF0B1116));
+    return GameView(
+      url: t.$1,
+      sourceLabel: t.$2,
+      // The test page replaces the game rather than opening over it: two games at once would not fit in memory.
+      onTests: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage())),
+    );
+  }
 }
 
 enum Source { live, bundled, custom }
