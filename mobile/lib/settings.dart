@@ -134,7 +134,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
               ),
             const Padding(
               padding: EdgeInsets.only(top: 4),
-              child: Text('No sound at all? Check that the phone is not on silent.', style: TextStyle(color: _muted, fontSize: 12)),
+              child: Text('No sound at all? Turn the phone's volume up.', style: TextStyle(color: _muted, fontSize: 12)),
             ),
           ]),
         ),

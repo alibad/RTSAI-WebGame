@@ -37,7 +37,7 @@ class _GameHudState extends State<GameHud> {
 
   String? _modeText(String mode) => switch (mode) {
         '' => null,
-        'place' => 'Drag to place, lift to build. Red: not there',
+        'place' => 'Drag, lift to build',
         'sell' => 'Tap a building to sell it',
         'repair' => 'Tap a building to repair it',
         'attackmove' => 'Tap where to attack-move',
@@ -65,16 +65,20 @@ class _GameHudState extends State<GameHud> {
         ),
       ),
       // What the current mode waits for, or a finished building to place.
+      // Kept clear of money and power on the left and the pause button and radar on the right.
       if (modeText != null || ready != null)
         Positioned(
           top: 8,
-          left: 0,
-          right: 0,
+          left: 170,
+          right: 170,
           child: SafeArea(
             child: Center(
               child: _Pill(
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(modeText ?? 'Building ready', style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 14, fontWeight: FontWeight.w600)),
+                  Flexible(
+                    child: Text(modeText ?? 'Building ready', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 14, fontWeight: FontWeight.w600)),
+                  ),
                   const SizedBox(width: 10),
                   if (modeText != null)
                     _SmallButton('Cancel', () => widget.run({'do': 'cancelMode'}))
