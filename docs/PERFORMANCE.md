@@ -98,6 +98,28 @@ only the two step settings differ:
 
 Ticks at the 95th percentile, frame rate and start time did not change. The web game keeps Emscripten's defaults.
 
+## Art on demand (the phone app)
+
+A match draws from few of the sprite sheets it loads. The website keeps them all, so the next match starts at once. A
+phone cannot spare the memory, so the app opens the page with `?art=192` (`bundledArt` in `mobile/lib/main.dart`):
+
+- A shipped sheet is fetched when something is first drawn from it (`SpriteBake.onDemand`, `Renderer.onMissingTexture`).
+- Above 192 MB of shipped sheets, those not drawn for 15 seconds go, longest unused first (`Renderer.trimSheets`).
+- Every shipped sheet goes when the match ends. The engine's own sheets (96 MB) stay.
+- The loading screen stays until the first view has all its art, 4 seconds at most (`Game.firstView`).
+
+iPhone simulator, 24 December 2026, the three battles one after another in one launch:
+
+| Texture memory, MB | Before | `?art=192` |
+|---|---|---|
+| skirmish-public | 560 | 243 |
+| battle-originals | 641 | 225 at most |
+| battle-200 | 625 | 147 |
+| After leaving a match | 544-625 | 96 |
+
+Frame rate and tick times did not change. The web process itself is only about 35 MB smaller in the simulator, which
+does not count textures there. A real iPhone is still to be measured. Without `?art=` nothing changes.
+
 Building the runtime on an Apple silicon Mac: Grpc.Tools 2.69 ships only an Intel `protoc`, which needs Rosetta. Without
 it, set `PROTOBUF_PROTOC` to a native protoc and `SKIP_PROTOC=1` (the engine's pre-generated files) for `dotnet publish`.
 

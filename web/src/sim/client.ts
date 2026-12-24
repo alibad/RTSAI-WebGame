@@ -32,6 +32,8 @@ export class SimClient {
   private wanted: string[] | null = [];
   private gate: string[] | null = [];
   private requested = new Set<number>();
+  /** Shipped sheets the renderer let go (Renderer.sheetBudget): the worker sends them again when they are drawn. */
+  private dropped = new Set<number>();
   /** Sheets that came from the sprite cache, still compressed: inflated again after a lost WebGL context. */
   private gzSheets = new Map<number, { width: number; height: number; gz: Blob }>();
   /**
@@ -67,6 +69,7 @@ export class SimClient {
       this.bytes = new Uint8Array(this.sab);
     }
     this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.handle(e.data);
+    this.renderer.onSheetsDropped = (ids) => { for (const id of ids) { this.requested.delete(id); this.dropped.add(id); } };
     this.worker.onerror = (e) => this.emit({ type: "error", message: e.message || "worker error" });
   }
 
@@ -193,7 +196,7 @@ export class SimClient {
 
   init(runtime: string, base: string, privateContent: boolean, gcParams?: string, profile?: string) {
     void gameAssets(profile ?? '', runtime).then(assets => {
-      if (!this.disposed) this.send({ type: "init", runtime, base, sab: this.sab, privateContent, voiceLanguage: readVoiceLanguage(), gcParams, profile, ...assets });
+      if (!this.disposed) this.send({ type: "init", runtime, base, sab: this.sab, privateContent, voiceLanguage: readVoiceLanguage(), gcParams, profile, sheetsOnDemand: this.renderer.sheetBudget > 0, ...assets });
     }).catch(error => this.emit({ type: "error", message: String(error instanceof Error ? error.message : error) }));
   }
 
@@ -227,7 +230,7 @@ export class SimClient {
   needSheet(id: number) {
     if (this.requested.has(id) || !this.sheetList.some((s) => s.id === id)) return;
     this.requested.add(id);
-    this.send({ type: "needSheets", ids: [id] });
+    this.send({ type: this.dropped.delete(id) ? "resendSheets" : "needSheets", ids: [id] });
   }
 
   /**
@@ -279,6 +282,8 @@ export class SimClient {
 
   private sheetProgress() {
     // What a game waits for: shared sheets and its factions' (effects load meanwhile, never waited for).
+    // Under a sheet budget each sheet is fetched when it is drawn, so there is nothing to wait for.
+    if (this.renderer.sheetBudget) return this.onSheets(0, 0);
     const gate = this.gate === null ? this.wanted : this.gate;
     // A group of several factions ("america+england+...") is waited for when any of them is.
     const wanted = this.sheetList.filter((s) => s.group !== "fx" && (s.group === "" || gate === null || groupMembers(s.group).some((g) => gate.includes(g))));
@@ -315,6 +320,7 @@ export class SimClient {
       case "sheetList":
         this.sheetList = m.sheets;
         this.requested.clear();
+        this.dropped.clear();
         this.sheetProgress();
         return;
       case "texturebin": {

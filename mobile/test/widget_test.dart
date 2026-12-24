@@ -75,7 +75,7 @@ void main() {
 
   test('the bundled game gets the phone garbage collector limit unless told otherwise', () {
     final url = Uri.parse('http://127.0.0.1:1/?profile=public');
-    expect(withGc(url, 'bundled', bundled: true).$1.queryParameters, {'profile': 'public', 'gc': bundledGc});
+    expect(withGc(url, 'bundled', bundled: true).$1.queryParameters, {'profile': 'public', 'gc': bundledGc, 'art': bundledArt});
     expect(withGc(url, 'bundled', bundled: true, gc: 'soft-heap-limit=200m').$1.queryParameters['gc'], 'soft-heap-limit=200m');
     expect(withGc(url, 'live').$1, url);
   });

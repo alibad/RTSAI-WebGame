@@ -75,6 +75,10 @@ export class Game {
   readonly coach = new Coach(this);
   private lastListener = 0;
   private launchGeneration = 0;
+  /** A started match still behind the loading screen, until its first view's art is on the GPU (or this time passes). */
+  private firstView: { begin: () => void; until: number } | null = null;
+  /** Times something could not be drawn because its sheet was not on the GPU yet. */
+  private missingArt = 0;
   private artWait: ReturnType<typeof setInterval> | null = null;
   cam: Camera = { x: 0, y: 0, zoom: 1 };
   overlay: Overlay = { selected: new Set(), hover: null, dragBox: null, orderFlash: null, ownPlayer: -1 };
@@ -154,12 +158,15 @@ export class Game {
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new Renderer(canvas);
     this.renderer.setGrid(preferences.grid === true);
+    // The phone app keeps at most this many MB of sprite sheets on the GPU (docs/PERFORMANCE.md).
+    const art = Number(new URLSearchParams(location.search).get("art"));
+    if (art > 0) this.renderer.sheetBudget = art * 1048576;
     this.client = new SimClient(this.renderer);
     store.set({ shared: this.client.shared, grid: preferences.grid === true, ranges: preferences.ranges === true, board: preferences.board !== false });
     this.overlay.reach = (type) => this.reachOf(type);
     this.client.onSnapshot = (s) => this.onSnapshot(s);
     this.client.onSheets = (uploaded, total) => store.set({ sheets: { uploaded, total } });
-    this.renderer.onMissingTexture = (id) => this.client.needSheet(id);
+    this.renderer.onMissingTexture = (id) => { this.missingArt++; this.client.needSheet(id); };
     this.lock = new MouseLock(canvas, () => {
       this.lastCursorKey = "";
       // The browser keeps Esc while the mouse is locked: the Esc that releases the lock is the player's "cancel" too, so
@@ -482,6 +489,7 @@ export class Game {
   cancelPendingStart() {
     this.cc.endMatch();
     this.launchGeneration++;
+    this.firstView = null;
     if (this.artWait) clearInterval(this.artWait);
     this.artWait = null;
   }
@@ -593,11 +601,18 @@ export class Game {
     this.radar.cols = info.mapSize[0];
     this.radar.blips = new Int32Array(0);
     this.radar.bump();
-    store.set({ phase: "playing", info, startMs, timings: { ...store.get().timings, ...info.timings } });
+    const begin = () => {
+      store.set({ phase: "playing", info, startMs, timings: { ...store.get().timings, ...info.timings } });
+      this.sendView(true);
+      const detail = { version: 1, event: "world-started", mode: store.get().profile === "public-classic" ? "classic" : "isometric", transport: practice.network?.peer ? "direct" : practice.multiplayer ? "room" : "singleplayer" };
+      window.dispatchEvent(new CustomEvent("rtsai:world-started", { detail }));
+      if (window.parent !== window) window.parent.postMessage({ type: "rtsai:world-started", ...detail }, location.origin);
+    };
+    if (!this.renderer.sheetBudget) return begin();
+    // Art loads when it is first drawn: the loading screen stays until the first view has all of it (frame).
+    store.set({ stage: "Loading art", detail: "" });
     this.sendView(true);
-    const detail = { version: 1, event: "world-started", mode: store.get().profile === "public-classic" ? "classic" : "isometric", transport: practice.network?.peer ? "direct" : practice.multiplayer ? "room" : "singleplayer" };
-    window.dispatchEvent(new CustomEvent("rtsai:world-started", { detail }));
-    if (window.parent !== window) window.parent.postMessage({ type: "rtsai:world-started", ...detail }, location.origin);
+    this.firstView = { begin, until: performance.now() + 4000 };
   }
 
   private onUi(u: UiState) {
@@ -735,6 +750,16 @@ export class Game {
       if (replay) this.renderer.render(replay[0], replay[1], this.cam, this.overlay, replay[0].receivedAt + 40);
       else this.renderer.render(cur, this.client.prev, this.cam, this.overlay, performance.now());
       this.frames++;
+    }
+    if (this.firstView && cur) {
+      const missing = this.missingArt;
+      this.renderer.render(cur, this.client.prev, this.cam, this.overlay, performance.now());
+      // Nothing drawn at all: the palette is not there yet.
+      if ((this.missingArt === missing && this.renderer.stats.batches > 0) || now > this.firstView.until) {
+        const { begin } = this.firstView;
+        this.firstView = null;
+        begin();
+      }
     }
     if (this.iconQueue.size) this.rasterIcons();
     if (playing) this.drawPictures(now);

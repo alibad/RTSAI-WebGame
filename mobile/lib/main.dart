@@ -28,9 +28,14 @@ const gcParams = String.fromEnvironment('RTSAI_GC');
 /// runs, with the same tick times. 96m saved nothing more, and neither changes the big battles.
 const bundledGc = 'soft-heap-limit=128m';
 
+/// The bundled game's budget for sprite sheets on the GPU, in MB (`?art=`, docs/PERFORMANCE.md): art loads when it is
+/// first drawn and goes when it is not used, instead of about 500 MB held from the first match on.
+const bundledArt = '192';
+
 (Uri, String) withGc(Uri url, String label, {bool bundled = false, String gc = gcParams}) {
   final value = gc.isEmpty && bundled ? bundledGc : gc;
-  return value.isEmpty ? (url, label) : (url.replace(queryParameters: {...url.queryParameters, 'gc': value}), '$label, gc $value');
+  final extra = {if (value.isNotEmpty) 'gc': value, if (bundled) 'art': bundledArt};
+  return extra.isEmpty ? (url, label) : (url.replace(queryParameters: {...url.queryParameters, ...extra}), value.isEmpty ? label : '$label, gc $value');
 }
 
 Future<void> main() async {

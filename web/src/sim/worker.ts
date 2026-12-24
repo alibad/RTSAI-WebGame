@@ -279,6 +279,7 @@ async function init(msg: Extract<ToWorker, { type: "init" }>) {
 
   bake = new SpriteBake(`${msg.profile ?? ""}|${bundleId}|${privateTag}|ORASPR01`, (id, width, height, gz) =>
     post({ type: "texturegz", id, width, height, gz }));
+  bake.onDemand = msg.sheetsOnDemand === true;
   bake.onSheetList = (sheets) => post({ type: "sheetList", sheets });
   bake.onSheetBytes = (s) => post({ type: "texturebin", ...s }, [s.data]);
   await bake.init();

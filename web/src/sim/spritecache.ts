@@ -106,6 +106,8 @@ export class SpriteBake {
   /** Groups fetched before the other wanted ones (the local player's faction: the game waits for it). */
   private first = new Set<string>();
   private pendingSheets = new Map<number, ShippedSheet>();
+  /** Every sheet waits until the page draws from it (Renderer.sheetBudget, the phone app). */
+  onDemand = false;
   /** Every shipped sheet handed out, by texture id (to send again when the page loses its WebGL context). */
   private shippedById = new Map<number, ShippedSheet>();
   private queue: { id: number; sheet: ShippedSheet }[] = [];
@@ -176,6 +178,7 @@ export class SpriteBake {
    */
   private warm() {
     this.warmed = true;
+    if (this.onDemand) return;
     for (const url of this.earlyUrls.splice(0)) if (!this.early.has(url)) this.early.set(url, fetch(url));
   }
 
@@ -216,7 +219,7 @@ export class SpriteBake {
    * several factions ("america+england+...", PackGroups.cs) is wanted when any of them is.
    */
   private isWanted(group: string) {
-    return group === "" || group === "fx" || this.wanted === null || groupMembers(group).some((g) => this.wanted!.has(g));
+    return !this.onDemand && (group === "" || group === "fx" || this.wanted === null || groupMembers(group).some((g) => this.wanted!.has(g)));
   }
 
   /** Fetch order: shared, the local player's faction, the other factions, then effects. */

@@ -72,7 +72,7 @@ function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
 }
 
 /** height: rows allocated; rowScale: the engine sheet's full height / height (shipped sheets hold only their used rows). */
-interface GLTex { tex: WebGLTexture; width: number; height: number; version: number; rowScale: number }
+interface GLTex { tex: WebGLTexture; width: number; height: number; version: number; rowScale: number; /** performance.now() when last drawn from (or uploaded). */ used: number }
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
@@ -120,6 +120,16 @@ export class Renderer {
   version = 0;
   /** A sprite's sheet is not on the GPU (e.g. a faction's sheets not loaded yet): the page fetches it. */
   onMissingTexture: (id: number) => void = () => {};
+  /**
+   * Most bytes of shipped sheets kept on the GPU (0: no limit). The phone app sets it (?art=N, MB): a sheet is fetched
+   * when it is first drawn, those not drawn lately go once the total passes the limit, and all go with the match.
+   */
+  sheetBudget = 0;
+  /** These shipped sheets were let go to stay within sheetBudget: they must be asked for again when drawn. */
+  onSheetsDropped: (ids: number[]) => void = () => {};
+  private lastTrim = 0;
+  /** When the frame being drawn started. */
+  private drawnAt = 0;
   /** Debug filter (?only=r2): draw only actors whose type passes, no terrain or effects. */
   actorFilter: ((actorType: number) => boolean) | null = null;
   /** The map editor's world (WorldType.Editor): drawn whole, as the desktop editor shows it, not clipped to the bounds. */
@@ -343,6 +353,7 @@ export class Renderer {
     this.dropTerrain();
     this.sprites = [];
     this.capUploaded = null;
+    if (this.sheetBudget) this.trimSheets(0, 0);
     this.version++;
   }
 
@@ -477,7 +488,7 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const entry = { tex, width, height, version, rowScale: 1 };
+    const entry = { tex, width, height, version, rowScale: 1, used: performance.now() };
     if (kind === 1) {
       this.palette = entry;
       this.paletteRows = height;
@@ -507,7 +518,7 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.textures.set(id, { tex, width, height: allocated, version: 1, rowScale: height / allocated });
+    this.textures.set(id, { tex, width, height: allocated, version: 1, rowScale: height / allocated, used: performance.now() });
   }
 
   /** The engine disposed this texture: its ids are never reused, so the GPU copy can go. */
@@ -523,11 +534,29 @@ export class Renderer {
     this.textures.delete(id);
   }
 
+  /** Lets go of shipped sheets, longest unused first, until `budget` bytes are left; never one used in the last `idleMs`. */
+  private trimSheets(budget: number, idleMs: number) {
+    if (this.lost) return;
+    const now = performance.now();
+    const shipped = [...this.textures].filter(([id]) => this.sheetSources.get(id)?.shipped).sort((a, b) => a[1].used - b[1].used);
+    let bytes = shipped.reduce((n, [, t]) => n + t.width * t.height * 4, 0);
+    const dropped: number[] = [];
+    for (const [id, t] of shipped) {
+      if (bytes <= budget || now - t.used < idleMs) break;
+      this.gl.deleteTexture(t.tex);
+      this.textures.delete(id);
+      this.sheetSources.delete(id);
+      bytes -= t.width * t.height * 4;
+      dropped.push(id);
+    }
+    if (dropped.length) this.onSheetsDropped(dropped);
+  }
+
   /** A cameo as a PNG data URL, or null until its sheet and the palette are on the GPU. */
   renderIcon(s: IconSprite): string | null {
     if (this.lost) return null;
     const t = this.textures.get(s.tex);
-    if (!t) this.onMissingTexture(s.tex);
+    if (t) t.used = performance.now(); else this.onMissingTexture(s.tex);
     const k = t?.rowScale ?? 1;
     const sprite = k === 1 ? s : { ...s, uv: [s.uv[0], s.uv[1] * k, s.uv[2], s.uv[3] * k] as IconSprite["uv"] };
     return this.iconRaster.render(sprite, t?.tex, this.palette?.tex, this.paletteRows);
@@ -678,6 +707,7 @@ export class Renderer {
         const t = id >= 0 ? this.textures.get(id) : undefined;
         // A freed id is a stale sampler the batch does not use (ids are never reused): bound empty, not waited for.
         if (id >= 0 && !t && !this.freed.has(id)) { ok = false; this.onMissingTexture(id); }
+        if (t) t.used = this.drawnAt;
         gl.activeTexture(gl.TEXTURE0 + i);
         gl.bindTexture(gl.TEXTURE_2D, t?.tex ?? null);
         this.rowScales[i] = t?.rowScale ?? 1;
@@ -736,6 +766,11 @@ export class Renderer {
   render(cur: Snapshot | null, prev: Snapshot | null, cam: Camera, overlay: Overlay, now: number) {
     if (this.lost) return;
     const t0 = performance.now();
+    this.drawnAt = t0;
+    if (this.sheetBudget && t0 - this.lastTrim > 2000) {
+      this.lastTrim = t0;
+      this.trimSheets(this.sheetBudget, 15000);
+    }
     const gl = this.gl;
     const dpr = window.devicePixelRatio || 1;
     const w = Math.floor(this.canvas.clientWidth * dpr);
@@ -771,7 +806,9 @@ export class Renderer {
       gl.useProgram(this.terrainProg);
       this.viewUniforms(this.terrainProg, cam);
       for (let i = 0; i < 8; i++) {
-        const t = this.textures.get(this.terrainSheets[i]);
+        const id = this.terrainSheets[i];
+        const t = this.textures.get(id);
+        if (t) t.used = this.drawnAt; else if (id >= 0 && !this.freed.has(id)) this.onMissingTexture(id);
         gl.activeTexture(gl.TEXTURE0 + i);
         gl.bindTexture(gl.TEXTURE_2D, t?.tex ?? null);
         this.rowScales[i] = t?.rowScale ?? 1;
@@ -891,6 +928,7 @@ export class Renderer {
       this.rowScales.fill(1);
       for (const [texId, slot] of slots) {
         const t = this.textures.get(texId)!;
+        t.used = this.drawnAt;
         gl.activeTexture(gl.TEXTURE0 + slot);
         gl.bindTexture(gl.TEXTURE_2D, t.tex);
         this.rowScales[slot] = t.rowScale;

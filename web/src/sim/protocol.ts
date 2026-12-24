@@ -320,7 +320,7 @@ export interface CatalogQueue { type: string; items: CatalogItem[] }
 export type ToWorker = (
   | { type: "peerFrame"; frame: number; packets: { client: number; data: string }[] }
   | { type: "peerStop"; error: string }
-  | { type: "init"; runtime: string; base: string; sab: SharedArrayBuffer | null; privateContent: boolean; voiceLanguage: string; gcParams?: string; profile?: string; rtBase?: string; dataBase?: string }
+  | { type: "init"; runtime: string; base: string; sab: SharedArrayBuffer | null; privateContent: boolean; voiceLanguage: string; gcParams?: string; profile?: string; sheetsOnDemand?: boolean; rtBase?: string; dataBase?: string }
   | { type: "prepare"; map: string }
   | { type: "mountMap"; map: string; yaml: string; bin: ArrayBuffer; png: ArrayBuffer }
   /** A random map from the engine's map generator (MapGen.cs), made and mounted in the worker. `request`: JSON. */
