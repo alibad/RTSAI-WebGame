@@ -1,3 +1,4 @@
+import AVFoundation
 import Flutter
 import UIKit
 import os
@@ -9,6 +10,11 @@ import os
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     UIApplication.shared.isIdleTimerDisabled = true // a benchmark or a match must not be interrupted by auto-lock
+    // The game's sound plays through the web view, whose default audio session is muted by the ringer switch and
+    // gives way to other apps. A game should be heard like a video: play with the switch on silent, and let the
+    // player's own music keep playing underneath.
+    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+    try? AVAudioSession.sharedInstance().setActive(true)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

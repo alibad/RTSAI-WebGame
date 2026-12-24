@@ -181,6 +181,13 @@
     run(c) {
       const g = window.game;
       if (!g) return;
+      // The app's own controls are touches the page never sees, so they never unlock its sound the way a tap on the
+      // battlefield does (web/src/audio.ts): resume it on every command from the app, unless the match is paused.
+      try {
+        const ctx = g.audio?.context?.();
+        const st = window.store?.getState();
+        if (ctx && ctx.state !== 'running' && !(st?.phase === 'playing' && st?.paused)) ctx.resume().catch(() => {});
+      } catch (e) { /* no Web Audio */ }
       switch (c.do) {
         case 'produce': g.command({ cmd: 'produce', queue: c.queue, item: c.item, count: c.count ?? 1 }); break;
         case 'hold': g.command({ cmd: 'hold', queue: c.queue, item: c.item, count: c.count ?? 1 }); break;
