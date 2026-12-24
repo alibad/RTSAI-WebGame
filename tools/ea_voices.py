@@ -648,6 +648,7 @@ class VoiceGenerator:
                 summary.setdefault(name, []).append({'trait': key, 'weapon': spec['weapon'], 'twin': twin, 'kind': spec['kind'],
                                                      'events': spec['events'], 'explosion': explosion, 'die': die,
                                                      **({'crumble': crumble} if crumble else {})})
+        self._keep_own_deaths(rules, by_actor, weapons)
         # The crumble's removal (MiniYaml resolves an actor's own nodes after what it inherits, and refuses to remove a
         # key that is not there): an actor that inherits a building which removes it already (amradr: Inherits gaairc)
         # has none left, unless its own rules name the crumble again.
@@ -667,6 +668,32 @@ class VoiceGenerator:
                 continue
             child(by_actor[name], skey).children.append(E.Node('-DestroyedSounds'))
         return weapons, summary
+
+    def _keep_own_deaths(self, rules, by_actor, twins):
+        """An actor built on an original ship or vehicle inherits its ea-death twin too. When it has a death weapon of its
+        own (the modern ships' water splash: r2ghadir Inherits sub), the twin fires that one, not its parent's."""
+        # The raw rule files: the resolved ones no longer say who inherits whom.
+        after = {k.lower(): v for k, v in E.merge(self._web_rule_sources() + [[n.clone() for n in rules]]).items()}
+        after_weapons = {k.lower(): v for k, v in self.cur_weapons.items()}
+        after_weapons.update({w.key.lower(): w for w in twins})
+        same = lambda a, b: a == b or self._without_sounds(after_weapons[a]) == self._without_sounds(after_weapons[b])
+        for name, actor in sorted(after.items()):
+            if name.startswith('^'):
+                continue
+            for key, trait in E.traits(actor, 'FireWarheadsOnDeath'):
+                if not key.endswith(DEATH_CONDITION):
+                    continue
+                own = actor.get(key[:-len(DEATH_CONDITION) - 1])
+                if own is None:
+                    continue
+                changed = [E.Node(field, own.val(field)) for field in ('Weapon', 'EmptyWeapon')
+                           if own.val(field) and trait.val(field) and not same(trait.val(field).lower(), own.val(field).lower())]
+                if changed:
+                    node = by_actor.get(name)
+                    if node is None:
+                        node = by_actor[name] = E.Node(actor.key)
+                        rules.append(node)
+                    node.children.append(E.Node(key, None, changed))
 
     def _web_rule_sources(self):
         """The public game's rule files, parsed, in the order the engine loads them (Bundle.WebModYaml): the mod's with
