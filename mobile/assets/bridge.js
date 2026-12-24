@@ -173,10 +173,18 @@
       groups: ui?.groups ?? [],
       objectives: mission.filter((o) => o.status === 'active' && !o.secondary).map((o) => o.text).slice(0, 3),
       goals: mission.map((o) => ({ text: o.text, status: o.status, secondary: !!o.secondary, progress: o.progress ?? '' })),
-      radar: !!ui?.radar, view, cc,
+      radar: !!ui?.radar, view, cc, prefs: prefs(s),
     };
   };
 
+
+  // The player's settings (web/src/preferences.ts, the same ones the website's Settings dialog changes).
+  const prefs = (s) => {
+    const p = window.rtsai?.preferences;
+    if (!p) return null;
+    return { master: p.master, effects: p.effects, music: p.music, voice: p.voice,
+      assist: s.cc?.enabled ? (s.cc.auto ? 'auto' : 'suggest') : 'off' };
+  };
 
   // The app's own menus before a match (lib/menu): what they offer comes from the page's setup (nations, maps,
   // opponents), its campaign (window.rtsai, App.tsx) and the player's saved progress, sent when it changes. Map pictures
@@ -323,6 +331,18 @@
         }
         case 'pause': g.setPaused(c.on ?? !window.store.getState().paused); break;
         case 'quit': g.quit(); break;
+        case 'setPref': {
+          if (!['master', 'effects', 'music', 'voice'].includes(c.key)) break;
+          window.rtsai?.savePreferences?.({ [c.key]: Math.max(0, Math.min(1, Number(c.value) || 0)) });
+          g.audio?.applyVolumes?.();
+          break;
+        }
+        case 'setAssist': {
+          // As the website's Settings dialog does (web/src/ui/GameSettings.tsx).
+          g.cc?.setAuto?.(c.value === 'auto');
+          g.setCoCommander?.(c.value !== 'off');
+          break;
+        }
       }
     },
   };

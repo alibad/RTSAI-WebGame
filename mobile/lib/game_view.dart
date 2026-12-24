@@ -244,6 +244,7 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
               backdrop: NetworkImage(widget.url.resolve('menu/backdrop.webp').toString()),
               onTests: widget.onTests,
               notice: _notice,
+              prefs: _game.prefs,
               onNotice: () {
                 final stopped = _restarts.length > 3;
                 setState(() => _notice = '');

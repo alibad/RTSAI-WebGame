@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../settings.dart';
 import 'game_state.dart';
 import 'cocommander.dart';
 import 'minimap.dart';
@@ -206,61 +207,79 @@ class _GameHudState extends State<GameHud> {
             ),
           ),
         ),
-      if (s.paused) Positioned.fill(child: PauseScreen(run: widget.run)),
+      if (s.paused) Positioned.fill(child: PauseScreen(run: widget.run, prefs: s.prefs)),
     ]);
   }
 }
 
-/// Over the battlefield while the match is paused: go on, or quit after a question, so no single tap ends a match.
+/// Over the battlefield while the match is paused: go on, change settings, send feedback, or quit after a question,
+/// so no single tap ends a match. (The website's Settings live in its HUD, which the app hides: they are here instead.)
 class PauseScreen extends StatefulWidget {
-  const PauseScreen({super.key, required this.run});
+  const PauseScreen({super.key, required this.run, this.prefs});
   final Run run;
+  final Settings? prefs;
 
   @override
   State<PauseScreen> createState() => _PauseScreenState();
 }
 
+enum _PauseView { menu, quit, settings, feedback }
+
 class _PauseScreenState extends State<PauseScreen> {
-  bool _asking = false;
+  _PauseView _view = _PauseView.menu;
+
+  void _show(_PauseView v) => setState(() => _view = v);
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-        color: const Color(0xCC0B1116),
-        child: SafeArea(
-          child: Center(
-            child: SizedBox(
-              width: 300,
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(_asking ? 'Quit this match?' : 'Paused',
-                    textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFEDEBE4), fontSize: 28, fontWeight: FontWeight.w800)),
-                if (_asking)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6),
-                    child: Text('The battle ends here and you go back to the menu.',
-                        textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF9AA4A8), fontSize: 14)),
-                  ),
-                const SizedBox(height: 18),
-                if (_asking) ...[
-                  _PauseButton('Keep playing', const Color(0xFF2F7D4F), () => setState(() => _asking = false)),
-                  const SizedBox(height: 12),
-                  _PauseButton('Quit match', const Color(0xFF8A2A1C), () => widget.run({'do': 'quit'})),
-                ] else ...[
-                  _PauseButton('Resume', const Color(0xFF2F7D4F), () => widget.run({'do': 'pause'})),
-                  const SizedBox(height: 12),
-                  _PauseButton('Quit match', const Color(0xFF26323A), () => setState(() => _asking = true)),
-                ],
-              ]),
-            ),
+  Widget build(BuildContext context) {
+    if (_view == _PauseView.settings) return SettingsPanel(prefs: widget.prefs, run: widget.run, onClose: () => _show(_PauseView.menu));
+    if (_view == _PauseView.feedback) return FeedbackPanel(where: 'In a match (paused)', onClose: () => _show(_PauseView.menu));
+    final asking = _view == _PauseView.quit;
+    return ColoredBox(
+      color: const Color(0xCC0B1116),
+      child: SafeArea(
+        child: Center(
+          child: SizedBox(
+            width: 300,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(asking ? 'Quit this match?' : 'Paused',
+                  textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFEDEBE4), fontSize: 28, fontWeight: FontWeight.w800)),
+              if (asking)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text('The battle ends here and you go back to the menu.',
+                      textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF9AA4A8), fontSize: 14)),
+                ),
+              const SizedBox(height: 18),
+              if (asking) ...[
+                _PauseButton('Keep playing', const Color(0xFF2F7D4F), () => _show(_PauseView.menu)),
+                const SizedBox(height: 12),
+                _PauseButton('Quit match', const Color(0xFF8A2A1C), () => widget.run({'do': 'quit'})),
+              ] else ...[
+                _PauseButton('Resume', const Color(0xFF2F7D4F), () => widget.run({'do': 'pause'})),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: _PauseButton('Settings', const Color(0xFF26323A), () => _show(_PauseView.settings), icon: Icons.tune_rounded)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _PauseButton('Feedback', const Color(0xFF26323A), () => _show(_PauseView.feedback), icon: Icons.chat_bubble_outline_rounded)),
+                ]),
+                const SizedBox(height: 12),
+                _PauseButton('Quit match', const Color(0xFF26323A), () => _show(_PauseView.quit)),
+              ],
+            ]),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _PauseButton extends StatelessWidget {
-  const _PauseButton(this.label, this.color, this.onTap);
+  const _PauseButton(this.label, this.color, this.onTap, {this.icon});
   final String label;
   final Color color;
   final VoidCallback onTap;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -272,7 +291,10 @@ class _PauseButton extends StatelessWidget {
           height: 54,
           alignment: Alignment.center,
           decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
-          child: Text(label, style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 17, fontWeight: FontWeight.w700)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (icon != null) ...[Icon(icon, color: const Color(0xFFF2E3B3), size: 20), const SizedBox(width: 8)],
+            Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 17, fontWeight: FontWeight.w700))),
+          ]),
         ),
       );
 }

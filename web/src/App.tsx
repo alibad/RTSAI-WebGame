@@ -29,7 +29,7 @@ import { mySavedMaps, savedMap } from "./net/saved-maps";
 import { ArrowLeft, Check, Copy, Crosshair, Map as MapIcon, RotateCcw, TriangleAlert } from "lucide-react";
 import { GameButton, Kbd } from "./ui/kit/game";
 import { Brackets, Meter, ScreenBackdrop } from "./ui/screen-parts";
-import { keyFor, type Command } from "./preferences";
+import { keyFor, preferences, savePreferences, type Command } from "./preferences";
 
 // What the engine is doing while it boots or builds a match (the worker's "progress" stages) as the player reads it,
 // and roughly how far along that is: the bar never goes back and creeps forward while a step runs.
@@ -174,7 +174,7 @@ export default function App() {
     const params = new URLSearchParams(location.search);
     const g = new Game(canvasRef.current!);
     // rtsai: what the phone app's own menus need from the page beyond game and store (mobile/assets/bridge.js).
-    Object.assign(window as object, { game: g, store: useStore, rtsai: { campaign, launchable, firstBattleOffered, firstBattleScenario } });
+    Object.assign(window as object, { game: g, store: useStore, rtsai: { campaign, launchable, firstBattleOffered, firstBattleScenario, preferences, savePreferences } });
     const only = params.get("only") ?? (params.get("shot") === "1" ? "r2" : null);
     if (only) g.renderer.actorFilter = (t) => g.client.str(t).startsWith(only);
     setGame(g);

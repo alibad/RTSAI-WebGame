@@ -9,7 +9,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../hud/game_state.dart' show Settings;
 import '../hud/wheel_tree.dart' show Run;
+import '../settings.dart';
 import 'menu_data.dart';
 
 const _ink = Color(0xFF0B1116);
@@ -34,7 +36,11 @@ class MenuLayer extends StatefulWidget {
     this.onTests,
     this.notice = '',
     this.onNotice,
+    this.prefs,
   });
+
+  /// The player's settings, for the Settings panel.
+  final Settings? prefs;
 
   /// Something the player should know on the way back to the menu (iOS closed the battle); a tap puts it away.
   final String notice;
@@ -59,6 +65,9 @@ class MenuLayer extends StatefulWidget {
 class _MenuLayerState extends State<MenuLayer> {
   MenuScreen _screen = MenuScreen.home;
 
+  /// Settings or Feedback, over the menus.
+  String _panel = '';
+
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
@@ -69,7 +78,7 @@ class _MenuLayerState extends State<MenuLayer> {
       body = const _Waiting('Deploying your forces…');
     } else {
       body = switch (_screen) {
-        MenuScreen.home => _Home(data: d, run: widget.run, open: (s) => setState(() => _screen = s), onTests: widget.onTests),
+        MenuScreen.home => _Home(data: d, run: widget.run, open: (s) => setState(() => _screen = s), onTests: widget.onTests, panel: (p) => setState(() => _panel = p)),
         MenuScreen.skirmish => SkirmishScreen(data: d, previews: widget.previews, run: widget.run, back: () => setState(() => _screen = MenuScreen.home)),
         MenuScreen.campaign => CampaignScreen(data: d, previews: widget.previews, run: widget.run, back: () => setState(() => _screen = MenuScreen.home)),
       };
@@ -102,6 +111,8 @@ class _MenuLayerState extends State<MenuLayer> {
               ),
             ),
           ),
+        if (_panel == 'settings') SettingsPanel(prefs: widget.prefs, run: widget.run, onClose: () => setState(() => _panel = '')),
+        if (_panel == 'feedback') FeedbackPanel(where: 'Home screen', onClose: () => setState(() => _panel = '')),
       ]),
     );
   }
@@ -139,11 +150,14 @@ class _Title extends StatelessWidget {
 // ── Home ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 class _Home extends StatelessWidget {
-  const _Home({required this.data, required this.run, required this.open, this.onTests});
+  const _Home({required this.data, required this.run, required this.open, required this.panel, this.onTests});
   final MenuData data;
   final Run run;
   final void Function(MenuScreen) open;
   final VoidCallback? onTests;
+
+  /// Opens 'settings' or 'feedback'.
+  final void Function(String) panel;
 
   @override
   Widget build(BuildContext context) {
@@ -160,11 +174,15 @@ class _Home extends StatelessWidget {
             const SizedBox(height: 8),
             const Text('Build a base, raise an army, and command it with your fingers.', style: TextStyle(color: _text, fontSize: 14, height: 1.3)),
             const Spacer(),
-            if (onTests != null)
-              GestureDetector(
-                onTap: onTests,
-                child: const Padding(padding: EdgeInsets.all(8), child: Text('Speed test', style: TextStyle(color: _muted, fontSize: 12, decoration: TextDecoration.underline))),
-              ),
+            Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              PanelButton(icon: Icons.tune_rounded, label: 'Settings', onTap: () => panel('settings')),
+              PanelButton(icon: Icons.chat_bubble_outline_rounded, label: 'Feedback', onTap: () => panel('feedback')),
+              if (onTests != null)
+                GestureDetector(
+                  onTap: onTests,
+                  child: const Padding(padding: EdgeInsets.all(8), child: Text('Speed test', style: TextStyle(color: _muted, fontSize: 12, decoration: TextDecoration.underline))),
+                ),
+            ]),
           ]),
         ),
       ),

@@ -79,11 +79,25 @@ class CoCommanderInfo {
   final bool applying, canAsk, uncertain;
 }
 
+/// The player's sound and adviser settings (web/src/preferences.ts), each volume 0..1.
+class Settings {
+  Settings(Map m)
+      : master = (m['master'] as num?)?.toDouble() ?? 1,
+        effects = (m['effects'] as num?)?.toDouble() ?? 1,
+        music = (m['music'] as num?)?.toDouble() ?? 1,
+        voice = (m['voice'] as num?)?.toDouble() ?? 1,
+        assist = m['assist'] as String? ?? 'suggest';
+  final double master, effects, music, voice;
+
+  /// The co-commander: 'off', 'suggest' or 'auto'.
+  final String assist;
+}
+
 class GameState {
   GameState.empty()
       : phase = 'boot', win = '', paused = false, cash = 0, powerProvided = 0, powerDrained = 0, mode = '', queues = const [],
         selection = const [], commands = const {}, stances = const [], powers = const [], groups = const [], objectives = const [],
-        goals = const [], radar = false, view = null, cc = null;
+        goals = const [], radar = false, view = null, cc = null, prefs = null;
 
   GameState.fromJson(Map m)
       : phase = m['phase'] as String? ?? 'boot',
@@ -103,7 +117,8 @@ class GameState {
         goals = ((m['goals'] as List?) ?? const []).cast<Map>().map(Objective.new).toList(),
         radar = m['radar'] == true,
         view = _rect(m['view']),
-        cc = m['cc'] is Map ? CoCommanderInfo(m['cc'] as Map) : null;
+        cc = m['cc'] is Map ? CoCommanderInfo(m['cc'] as Map) : null,
+        prefs = m['prefs'] is Map ? Settings(m['prefs'] as Map) : null;
 
   static ui.Rect? _rect(Object? v) {
     if (v is! List || v.length != 4) return null;
@@ -146,6 +161,9 @@ class GameState {
 
   /// The co-commander, when it is on for this match.
   final CoCommanderInfo? cc;
+
+  /// The player's settings, once the page has them.
+  final Settings? prefs;
 
   bool get playing => phase == 'playing';
 
