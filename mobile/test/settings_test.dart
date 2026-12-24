@@ -56,4 +56,17 @@ void main() {
     expect(q, contains('Where: Home screen'));
     expect(find.textContaining('Your mail app has the report'), findsOneWidget);
   });
+
+  testWidgets('feedback: the words stay readable and Send in reach with the keyboard open', (tester) async {
+    await phone(tester);
+    // An iPhone's landscape keyboard covers a little over half the screen.
+    tester.view.viewInsets = FakeViewPadding(bottom: tester.view.physicalSize.height * .56);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: FeedbackPanel(where: 'Home screen', onClose: () {}, send: (m) async => true)),
+    ));
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(TextField)).height, greaterThan(60));
+    expect(find.text('Send').hitTestable(), findsOneWidget);
+  });
 }

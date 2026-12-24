@@ -27,8 +27,11 @@ const feedbackAddress = 'info@humanquest.net';
 
 /// A full-screen panel with a title and a close button at the top right, where the thumb is.
 class AppPanel extends StatelessWidget {
-  const AppPanel({super.key, required this.title, required this.onClose, required this.child});
+  const AppPanel({super.key, required this.title, required this.onClose, required this.child, this.action});
   final String title;
+
+  /// The panel's main button, beside Close: up here the keyboard never covers it.
+  final Widget? action;
   final VoidCallback onClose;
   final Widget child;
 
@@ -41,6 +44,7 @@ class AppPanel extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 Expanded(child: Text(title, style: const TextStyle(color: _text, fontSize: 24, fontWeight: FontWeight.w800))),
+                if (action != null) ...[action!, const SizedBox(width: 10)],
                 PanelButton(icon: Icons.close_rounded, label: 'Close', onTap: onClose),
               ]),
               const SizedBox(height: 10),
@@ -134,7 +138,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
               ),
             const Padding(
               padding: EdgeInsets.only(top: 4),
-              child: Text('No sound at all? Turn the phone's volume up.', style: TextStyle(color: _muted, fontSize: 12)),
+              child: Text("No sound at all? Turn the phone's volume up.", style: TextStyle(color: _muted, fontSize: 12)),
             ),
           ]),
         ),
@@ -291,10 +295,12 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
   Widget build(BuildContext context) => AppPanel(
         title: 'Send feedback',
         onClose: widget.onClose,
+        action: PanelButton(icon: Icons.send_rounded, label: 'Send', color: _go, onTap: _words.text.trim().isEmpty ? null : _send),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
             width: 210,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // A list, because the keyboard leaves room for only two of them.
+            child: ListView(padding: EdgeInsets.zero, children: [
               const _Heading('ABOUT'),
               for (final (value, label) in _topics)
                 Padding(
@@ -340,11 +346,11 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              Row(children: [
-                Expanded(child: Text(_note, style: const TextStyle(color: _muted, fontSize: 12))),
-                PanelButton(icon: Icons.send_rounded, label: 'Send', color: _go, onTap: _words.text.trim().isEmpty ? null : _send),
-              ]),
+              if (_note.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_note, style: const TextStyle(color: _muted, fontSize: 12)),
+                ),
             ]),
           ),
         ]),
