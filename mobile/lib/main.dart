@@ -15,7 +15,9 @@ import 'game_view.dart';
 
 /// Hands-off runs (`flutter run --dart-define=RTSAI_AUTOTEST=bundled|live|<url>`): the app starts the test by itself
 /// and prints `RTSAI_RESULT <json>` to the console when it ends, for a test driven from a Mac's terminal.
-const autotest = String.fromEnvironment('RTSAI_AUTOTEST');
+/// Launching any build with RTSAI_SCENARIO set (`devicectl device process launch -e`) runs that test on the bundled
+/// game too, so the app a player has is the one measured, and one install covers every run.
+String autotest = const String.fromEnvironment('RTSAI_AUTOTEST');
 
 /// The garbage collector's settings for the game (`--dart-define=RTSAI_GC=soft-heap-limit=200m`), passed to the page
 /// as its `?gc=`. The page's own default is soft-heap-limit=200m: the heap may fill 200 MB between full collections,
@@ -31,8 +33,9 @@ const bundledGc = 'soft-heap-limit=128m';
   return value.isEmpty ? (url, label) : (url.replace(queryParameters: {...url.queryParameters, 'gc': value}), '$label, gc $value');
 }
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (autotest.isEmpty && ((await deviceInfo())['scenario'] as String? ?? '').isNotEmpty) autotest = 'bundled';
   runApp(const RtsaiTestApp());
 }
 

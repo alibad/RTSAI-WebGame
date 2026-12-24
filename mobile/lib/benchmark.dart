@@ -20,7 +20,7 @@ const benchmarkSeconds = 60;
 Future<List<Map<String, dynamic>>> loadScenarios() async {
   final atLaunch = (await deviceInfo())['scenario'] as String? ?? '';
   return [
-    for (final name in atLaunch.isEmpty ? benchmarkScenarios : [atLaunch])
+    for (final name in atLaunch.isEmpty || atLaunch == 'all' ? benchmarkScenarios : atLaunch.split(','))
       {...jsonDecode(await rootBundle.loadString('assets/scenarios/$name.json')) as Map<String, dynamic>, '__name': name},
   ];
 }
