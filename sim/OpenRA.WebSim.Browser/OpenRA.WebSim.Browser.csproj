@@ -30,6 +30,13 @@
     <CompressionEnabled>false</CompressionEnabled>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+  <!-- Phones (-p:MemoryGrowthStep=0.05): WebAssembly memory grows by 20% of its size each time it runs out (Emscripten's
+       default, capped at 96 MB a step) and never shrinks, so a big battle's last step can leave ~80 MB unused at the peak.
+       A smaller step ends nearer what the game uses, at the cost of more (cheap) growths. Unset: Emscripten's defaults,
+       as the web game ships. -->
+  <PropertyGroup Condition="'$(MemoryGrowthStep)' != ''">
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sMEMORY_GROWTH_GEOMETRIC_STEP=$(MemoryGrowthStep) -sMEMORY_GROWTH_GEOMETRIC_CAP=33554432</EmccExtraLDFlags>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Aot)' == 'true' Or '$(Trim)' == 'true'">
     <!-- AOT requires the trimmer. Partial mode only trims framework assemblies marked trimmable; OpenRA and
          mod assemblies (reflection-heavy) are rooted whole below. -->
