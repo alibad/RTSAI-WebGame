@@ -99,4 +99,32 @@
   .gfb-footer { flex-direction: column; align-items: stretch; margin: 0 -16px; padding: 14px 16px 0; }
   .gfb-send { width: 100%; height: 48px; }
 }
+/* The phone app (always landscape, full screen): clear of the camera cutout, one row for the footer. */
+.gfb-dialog.hud-panel.gfb-app {
+  padding: 14px max(16px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap: 10px;
+}
+/* The picture beside the words, so the buttons and Send fit under them. */
+.gfb-dialog.hud-panel.gfb-app { grid-template-columns: auto minmax(0, 1fr); }
+.gfb-app > * { grid-column: 1 / -1; }
+.gfb-app > .fbk-shots { grid-column: 1; max-width: 240px; max-height: 128px; overflow-y: auto; }
+.gfb-app > .fbk-shots + .gfb-text { grid-column: 2; }
+.gfb-app .fbk-shot:only-child .fbk-shot-image img { max-height: 112px; }
+.gfb-app .fbk-shot:not(:only-child) { width: 112px; }
+.gfb-app .gfb-footer { flex-direction: row; align-items: center; margin: 0; padding: 12px 0 0; }
+.gfb-app .gfb-send { width: auto; }
+.gfb-app .gfb-text textarea { height: 114px; min-height: 0; resize: none; font-size: 16px; }
+.gfb-app .gfb-text input {
+  display: block; width: 100%; height: 44px; padding: 0 13px; background: rgba(5, 7, 4, .9); border: 1px solid #4a5443;
+  border-radius: 8px; color: #edf0e7; font: inherit; font-size: 16px; user-select: text;
+}
+.gfb-app .gfb-text input:focus { outline: none; border-color: var(--hud-gold, #f1d28b); }
+.gfb-app .gfb-link { justify-self: start; min-height: 44px; color: var(--hud-gold, #f1d28b); font-size: 13px; text-align: left; text-decoration: underline; }
+.gfb-app .gfb-link:disabled { opacity: .5; }
+/* The keyboard leaves a strip of the phone's landscape screen: give it to the words. */
+@media (max-height: 220px) {
+  .gfb-app .gfb-head { display: none; }
+  .gfb-dialog.hud-panel.gfb-app { padding-top: 6px; padding-bottom: 6px; }
+  .gfb-app .gfb-text textarea { height: calc(100dvh - 14px); }
+  .gfb-app .fbk-shot:only-child .fbk-shot-image img { max-height: calc(100dvh - 16px); }
+}
 @media (prefers-reduced-motion: reduce) { .gfb-overlay, .gfb-dialog.hud-panel { animation: none; } .gfb-chip, .gfb-send, .gfb-rating button { transition: none; } }

@@ -72,6 +72,12 @@ export async function signInWithPassword(email: string, password: string) {
   await signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
+/** Emails a link to choose a password: for a forgotten one, or for a player who has only used Google on the website. */
+export async function emailPasswordLink(email: string) {
+  const [{ auth }, { sendPasswordResetEmail }] = await Promise.all([firebaseApp(), import("firebase/auth")]);
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
 /** Where a signed-out player goes: the website's sign-in, which brings them back to this exact game URL. */
 export function signInUrl() {
   const back = (location.hostname === "rtsai.net" || location.hostname === "www.rtsai.net" ? location.pathname : "/play/") + location.search;

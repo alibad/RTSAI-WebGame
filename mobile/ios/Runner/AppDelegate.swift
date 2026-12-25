@@ -23,9 +23,30 @@ import os
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "RtsaiDevice") {
       let channel = FlutterMethodChannel(name: "rtsai/device", binaryMessenger: registrar.messenger())
       channel.setMethodCallHandler { call, result in
-        if call.method == "info" { result(DeviceInfo.read()) } else { result(FlutterMethodNotImplemented) }
+        switch call.method {
+        case "info": result(DeviceInfo.read())
+        case "screenshot": result(Screenshot.jpeg().map { FlutterStandardTypedData(bytes: $0) })
+        default: result(FlutterMethodNotImplemented)
+        }
       }
     }
+  }
+}
+
+/// This app's screen as the player sees it, the game and the app's own controls together, for the feedback report.
+/// The page alone can only draw itself, without the controls and menus the app puts over it.
+enum Screenshot {
+  static func jpeg() -> Data? {
+    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+    guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else { return nil }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 2
+    format.opaque = true
+    var drawn = false
+    let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+      drawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+    }
+    return drawn ? image.jpegData(compressionQuality: 0.85) : nil
   }
 }
 

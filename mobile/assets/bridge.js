@@ -7,7 +7,29 @@
   if (window.__rtsaiUi) return;
   // WebKit keeps its own audio session for the page, which the ringer switch mutes whatever the app asks for
   // (AppDelegate.swift). Ask for sound as a video player does: heard with the phone on silent.
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older iOS */ }
+  const session = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* older iOS */ } };
+  session('playback');
+  // That session cannot record, so a feedback voice note switches it for as long as the microphone is on.
+  // Dictation (web/src/ui/feedback/useFeedbackDictation.tsx) leaves the phone in call mode: ask for the game's sound
+  // again when the report closes. WebKit ignores a type it already has, hence the step through 'auto'.
+  let reporting = false;
+  const soundAfterReport = (open) => { if (reporting && !open) { session('auto'); session('playback'); } reporting = open; return open; };
+  // Patched on the prototype: WebKit drops a patch on navigator.mediaDevices itself when it collects that wrapper.
+  const mics = window.MediaDevices?.prototype;
+  if (mics?.getUserMedia) {
+    const ask = mics.getUserMedia;
+    mics.getUserMedia = async function (c) {
+      if (c?.audio) session('play-and-record');
+      try {
+        const stream = await ask.call(this, c);
+        for (const track of stream.getAudioTracks()) {
+          const stop = track.stop.bind(track);
+          track.stop = () => { stop(); session('playback'); };
+        }
+        return stream;
+      } catch (e) { session('playback'); throw e; }
+    };
+  }
   const post = (m) => { try { RtsaiUi.postMessage(JSON.stringify(m)); } catch (e) { /* not in the app */ } };
   const sentIcons = new Set();
 
@@ -175,7 +197,7 @@
       groups: ui?.groups ?? [],
       objectives: mission.filter((o) => o.status === 'active' && !o.secondary).map((o) => o.text).slice(0, 3),
       goals: mission.map((o) => ({ text: o.text, status: o.status, secondary: !!o.secondary, progress: o.progress ?? '' })),
-      radar: !!ui?.radar, view, cc, prefs: prefs(s), feedback: !!s.feedbackOpen,
+      radar: !!ui?.radar, view, cc, prefs: prefs(s), feedback: soundAfterReport(!!s.feedbackOpen),
     };
   };
 
@@ -333,9 +355,14 @@
         }
         case 'pause': g.setPaused(c.on ?? !window.store.getState().paused); break;
         case 'quit': g.quit(); break;
-        // The game's own feedback (web/src/ui/Feedback.tsx): a screenshot of this screen, markup, voice, files, sent to
-        // the team's inbox with the player's account. The app steps its controls aside while it is open.
-        case 'feedback': window.rtsai?.openFeedback?.(); break;
+        // The game's own feedback (web/src/ui/Feedback.tsx): a screenshot of this screen (c.shot, taken by the app with
+        // its own controls on it), markup, voice, files, sent to the team's inbox with the player's account. The app
+        // steps its controls aside while it is open.
+        case 'feedback': {
+          const shot = c.shot && new Blob([Uint8Array.from(atob(c.shot), (ch) => ch.charCodeAt(0))], { type: 'image/jpeg' });
+          window.rtsai?.openFeedback?.(shot || undefined);
+          break;
+        }
         case 'setPref': {
           if (!['master', 'effects', 'music', 'voice'].includes(c.key)) break;
           window.rtsai?.savePreferences?.({ [c.key]: Math.max(0, Math.min(1, Number(c.value) || 0)) });

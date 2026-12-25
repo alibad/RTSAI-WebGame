@@ -66,7 +66,11 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
         mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
       );
     }
-    _web = WebViewController.fromPlatformCreationParams(params)
+    _web = WebViewController.fromPlatformCreationParams(
+      params,
+      // The page asks for the microphone for a voice note in its feedback; the phone still asks the player itself.
+      onPermissionRequest: (r) => r.types.every((t) => t == WebViewPermissionResourceType.microphone) ? r.grant() : r.deny(),
+    )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF000000))
       ..addJavaScriptChannel('RtsaiProbe', onMessageReceived: (m) => _onProbe(m.message))
@@ -134,7 +138,13 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
     }
   }
 
-  void _send(Map<String, Object?> command) => _web.runJavaScript('window.__rtsaiUi && window.__rtsaiUi.run(${jsonEncode(command)})');
+  Future<void> _send(Map<String, Object?> command) async {
+    // The report's picture is the whole screen, taken before the dialog covers it.
+    final shot = command['do'] == 'feedback' ? await screenshot() : null;
+    await _post(shot == null ? command : {...command, 'shot': base64Encode(shot)});
+  }
+
+  Future<void> _post(Map<String, Object?> command) => _web.runJavaScript('window.__rtsaiUi && window.__rtsaiUi.run(${jsonEncode(command)})');
 
   Future<void> _startProbe() async {
     if (_run == null || _run!.finished || _probeStarted) return;

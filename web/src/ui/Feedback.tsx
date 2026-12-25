@@ -5,7 +5,7 @@ import type { Game } from "../game";
 import { useStore } from "../store";
 import { OptionSelect, type Option } from "../components/ui/fields";
 import { kitPopupOpen } from "../components/ui/layers";
-import { accountsConfigured, currentUser, firestore, onAccountChange, signInUrl, signInWithPassword, siteApi } from "../net/account";
+import { accountsConfigured, currentUser, emailPasswordLink, firestore, onAccountChange, signInUrl, signInWithPassword, siteApi } from "../net/account";
 import { track } from "../net/track";
 import { useFeedbackDraft } from "./feedback/draft";
 import { DropZone, FileChips, RecordingBar, ShotStrip, usePastedFiles, VoicePlayer } from "./feedback/FeedbackMedia";
@@ -71,8 +71,16 @@ async function canvasToPng(canvas: HTMLCanvasElement) {
 }
 
 /** Opens the feedback dialog from outside it (the phone app's own Feedback buttons, through window.rtsai). */
-const opener: { current: (() => Promise<void>) | null } = { current: null };
-export function openFeedbackFromApp() { void opener.current?.(); return !!opener.current; }
+const opener: { current: ((screen?: Blob) => Promise<void>) | null } = { current: null };
+/** screen: the app's own picture of the phone, with the controls and menus it draws over the page. */
+export function openFeedbackFromApp(screen?: Blob) { void opener.current?.(screen); return !!opener.current; }
+
+function signInProblem(cause: unknown, wrong: string) {
+  const code = (cause as { code?: string } | null)?.code ?? "";
+  if (code === "auth/network-request-failed") return "No connection to rtsai.net. Check your internet and try again.";
+  if (code === "auth/too-many-requests") return "Too many tries. Wait a few minutes and try again.";
+  return /invalid|wrong|missing|user-/.test(code) ? wrong : `Sign-in isn't working right now (${code || "unknown"}).`;
+}
 
 export function Feedback({ game, launcher = true }: { game: Game; launcher?: boolean }) {
   const draft = useFeedbackDraft();
@@ -84,7 +92,9 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
   const [media] = useState(() => ({ tab: canCaptureTab(), voice: canRecordVoice(), touch: isCoarsePointer() }));
   const slot = useSlot();
   const appShell = useStore((s) => s.appShell);
-  const [login, setLogin] = useState({ email: "", password: "", busy: false, error: "" });
+  const [login, setLogin] = useState({ email: "", password: "", busy: false, error: "", note: "" });
+  // The phone app shows the report with its screenshot first and asks for the account only on Send.
+  const [askAccount, setAskAccount] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const photoInput = useRef<HTMLInputElement>(null), fileInput = useRef<HTMLInputElement>(null);
 
@@ -127,7 +137,7 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
     return canvasToPng(await game.captureFrame());
   }
 
-  async function openFeedback() {
+  async function openFeedback(screen?: Blob) {
     if (opening) return;
     setOpening(true);
     setError(""); setNotice(""); setReceipt("");
@@ -137,7 +147,7 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
     // opening (another screen, an earlier moment) unless the player marked that one up.
     if (state.autoShot) state.removeShot(state.autoShot);
     if (useFeedbackDraft.getState().shots.length < MAX_SCREENSHOTS) {
-      try { useFeedbackDraft.getState().addShot((await toJpeg(await captureScreen(game))).blob, true); } catch { /* nothing drawn: the player can add one */ }
+      try { useFeedbackDraft.getState().addShot((await toJpeg(screen ? await createImageBitmap(screen) : await captureScreen(game))).blob, true); } catch { /* nothing drawn: the player can add one */ }
     }
     setOpening(false);
     setOpen(true);
@@ -255,15 +265,25 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
   function close() {
     if (busy) return;
     if (voice.recording) voice.stop();
-    setOpen(false); setReceipt(""); setError(""); setNotice("");
+    setOpen(false); setReceipt(""); setError(""); setNotice(""); setAskAccount(false);
   }
   closeRef.current = close;
   opener.current = openFeedback;
 
+  /** Signs in and sends the report that is waiting. */
   async function appSignIn() {
-    setLogin((l) => ({ ...l, busy: true, error: "" }));
-    try { await signInWithPassword(login.email, login.password); setLogin({ email: "", password: "", busy: false, error: "" }); }
-    catch { setLogin((l) => ({ ...l, busy: false, error: "That email and password didn't work." })); }
+    setLogin((l) => ({ ...l, busy: true, error: "", note: "" }));
+    try { await signInWithPassword(login.email, login.password); }
+    catch (cause) { setLogin((l) => ({ ...l, busy: false, error: signInProblem(cause, "That email and password didn't work.") })); return; }
+    setLogin({ email: "", password: "", busy: false, error: "", note: "" });
+    setAskAccount(false);
+    await send();
+  }
+
+  async function appPasswordLink() {
+    setLogin((l) => ({ ...l, busy: true, error: "", note: "" }));
+    try { await emailPasswordLink(login.email); setLogin((l) => ({ ...l, busy: false, note: "If that address has an RTS AI account, a link to choose a password is on its way." })); }
+    catch (cause) { setLogin((l) => ({ ...l, busy: false, error: signInProblem(cause, "The email couldn't be sent. Check the address.") })); }
   }
 
   const shots = draft.shots.map((shot) => ({ id: shot.id, url: shot.previewUrl }));
@@ -281,7 +301,7 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
     {open && <div id={FEEDBACK_ROOT_ID}>
       {/* Stays mounted (hidden) under the annotator, so returning from markup keeps the draft view as it was. */}
       <div className="gfb-overlay" role="presentation" data-ui-sfx style={annotating ? { visibility: "hidden" } : undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }} onKeyDown={(e) => { if (e.key === "Escape" && !kitPopupOpen()) close(); e.stopPropagation(); }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="feedback-title" className="hud-panel gfb-dialog">
+        <section role="dialog" aria-modal="true" aria-labelledby="feedback-title" className={`hud-panel gfb-dialog${appShell ? " gfb-app" : ""}`}>
           <header className="gfb-head">
             <div><span className="gfb-eyebrow">RTS AI · Feedback</span><h1 id="feedback-title">{receipt ? "Thank you, commander" : "What did you see?"}</h1></div>
             <button type="button" className="gd-close" aria-label="Close feedback" onClick={close}><X size={18} /></button>
@@ -289,14 +309,16 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
           {receipt ? <>
             <p className="gfb-thanks">Your report reached the team. Receipt <strong>{receipt}</strong>.</p>
             <div className="gfb-footer"><span /><GameButton variant="primary" size="lg" onClick={close}>Back to the game</GameButton></div>
-          </> : signedIn === false && appShell ? <>
+          </> : signedIn === false && appShell && askAccount ? <>
             {/* The phone app can't open the website's sign-in page: the same account, signed in here. */}
-            <p className="gfb-thanks">Sign in with your RTS AI email and password to send feedback.</p>
+            <p className="gfb-thanks">Sign in with your RTS AI account to send your report.</p>
             <div className="gfb-text"><input aria-label="Email" type="email" autoComplete="username" value={login.email} onChange={(e) => setLogin({ ...login, email: e.target.value })} placeholder="Email" /></div>
             <div className="gfb-text"><input aria-label="Password" type="password" autoComplete="current-password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} placeholder="Password" /></div>
+            <button type="button" className="gfb-link" disabled={login.busy || !login.email} onClick={() => void appPasswordLink()}>Forgot it, or use Google on rtsai.net? Email me a link to choose a password</button>
+            {login.note && <p role="status" className="gfb-notice">{login.note}</p>}
             {login.error && <p role="alert" className="gfb-error">{login.error}</p>}
-            <div className="gfb-footer"><span /><button type="button" className="gfb-send" disabled={login.busy || !login.email || !login.password} onClick={() => void appSignIn()}>{login.busy ? <Loader2 size={15} className="gfb-spin" /> : null} Sign in</button></div>
-          </> : signedIn === false ? <>
+            <div className="gfb-footer"><button type="button" className="gfb-chip" onClick={() => setAskAccount(false)}>Back to the report</button><button type="button" className="gfb-send" disabled={login.busy || !login.email || !login.password} onClick={() => void appSignIn()}>{login.busy ? <Loader2 size={15} className="gfb-spin" /> : null} Sign in and send</button></div>
+          </> : signedIn === false && !appShell ? <>
             <p className="gfb-thanks">Sign in to send feedback with your RTS AI account.</p>
             <div className="gfb-footer"><span /><a className="gfb-send" href={signInUrl()}>Sign in</a></div>
           </> : <>
@@ -307,7 +329,8 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
             </div>
             <div className="gfb-tools" role="group" aria-label="Add to your report">
               {inMatch && <button type="button" className="gfb-chip" onClick={() => void takeBattlefield()} disabled={capturing || full}><Crosshair size={15} /> Battlefield</button>}
-              <button type="button" className="gfb-chip" onClick={() => void takeScreen()} disabled={capturing || full} title="The whole game screen, HUD included">{inMatch ? <MonitorUp size={15} /> : <Camera size={15} />} {inMatch ? "Full screen" : "Screenshot"}</button>
+              {/* The page can't see the phone app's controls; that picture comes from the app when the dialog opens. */}
+              {!appShell && <button type="button" className="gfb-chip" onClick={() => void takeScreen()} disabled={capturing || full} title="The whole game screen, HUD included">{inMatch ? <MonitorUp size={15} /> : <Camera size={15} />} {inMatch ? "Full screen" : "Screenshot"}</button>}
               {media.touch && <button type="button" className="gfb-chip" onClick={() => photoInput.current?.click()} disabled={full}><ImagePlus size={15} /> Photo</button>}
               {media.voice && <button type="button" className="gfb-chip" onClick={() => void voice.start()} disabled={voice.recording || !!draft.voice}><Mic size={15} /> Voice note</button>}
               {media.touch && <button type="button" className="gfb-chip" onClick={() => fileInput.current?.click()}><Paperclip size={15} /> File</button>}
@@ -326,7 +349,7 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
                 <OptionSelect aria-label="Feedback topic" className="gfb-topic" value={draft.category || "General"} options={CATEGORIES} onValueChange={(category) => draft.set({ category, autoCategory: false })} />
                 <div className="gfb-rating" role="radiogroup" aria-label="How’s the game so far? (optional)">{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={draft.rating === n} aria-label={`${n} of 5`} className={n <= draft.rating ? "on" : ""} onClick={() => draft.set({ rating: draft.rating === n ? 0 : n })}><Star size={17} /></button>)}</div>
               </div>
-              <button type="button" className="gfb-send" disabled={busy || voice.recording || draft.text.trim().length < 10} onClick={() => void send()}>{busy ? <><Loader2 size={15} className="gfb-spin" /> {progress || "Sending…"}</> : <><Send size={15} /> Send</>}</button>
+              <button type="button" className="gfb-send" disabled={busy || voice.recording || draft.text.trim().length < 10} onClick={() => { if (appShell && signedIn === false) setAskAccount(true); else void send(); }}>{busy ? <><Loader2 size={15} className="gfb-spin" /> {progress || "Sending…"}</> : <><Send size={15} /> Send</>}</button>
             </div>
           </>}
         </section>

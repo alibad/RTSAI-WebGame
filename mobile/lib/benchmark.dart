@@ -27,6 +27,15 @@ Future<List<Map<String, dynamic>>> loadScenarios() async {
 
 const _device = MethodChannel('rtsai/device');
 
+/// The app's screen as a JPEG, controls included (ios/Runner/AppDelegate.swift); null where the phone can't give one.
+Future<Uint8List?> screenshot() async {
+  try {
+    return await _device.invokeMethod<Uint8List>('screenshot');
+  } catch (_) {
+    return null;
+  }
+}
+
 /// The phone's model, memory, thermal state and this app's own footprint (iOS; empty elsewhere).
 Future<Map<String, dynamic>> deviceInfo() async {
   try {
