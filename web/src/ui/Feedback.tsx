@@ -1,3 +1,4 @@
+import type { Firestore } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Crosshair, ImagePlus, Loader2, MessageSquareHeart, Mic, MonitorUp, Paperclip, Send, Star, X } from "lucide-react";
@@ -5,7 +6,7 @@ import type { Game } from "../game";
 import { useStore } from "../store";
 import { OptionSelect, type Option } from "../components/ui/fields";
 import { kitPopupOpen } from "../components/ui/layers";
-import { accountsConfigured, currentUser, emailPasswordLink, firestore, onAccountChange, signInUrl, signInWithPassword, siteApi } from "../net/account";
+import { accountsConfigured, currentUser, feedbackGuest, firestore, onAccountChange, signInUrl, siteApi } from "../net/account";
 import { track } from "../net/track";
 import { useFeedbackDraft } from "./feedback/draft";
 import { DropZone, FileChips, RecordingBar, ShotStrip, usePastedFiles, VoicePlayer } from "./feedback/FeedbackMedia";
@@ -75,13 +76,6 @@ const opener: { current: ((screen?: Blob) => Promise<void>) | null } = { current
 /** screen: the app's own picture of the phone, with the controls and menus it draws over the page. */
 export function openFeedbackFromApp(screen?: Blob) { void opener.current?.(screen); return !!opener.current; }
 
-function signInProblem(cause: unknown, wrong: string) {
-  const code = (cause as { code?: string } | null)?.code ?? "";
-  if (code === "auth/network-request-failed") return "No connection to rtsai.net. Check your internet and try again.";
-  if (code === "auth/too-many-requests") return "Too many tries. Wait a few minutes and try again.";
-  return /invalid|wrong|missing|user-/.test(code) ? wrong : `Sign-in isn't working right now (${code || "unknown"}).`;
-}
-
 export function Feedback({ game, launcher = true }: { game: Game; launcher?: boolean }) {
   const draft = useFeedbackDraft();
   const [open, setOpen] = useState(false);
@@ -92,9 +86,6 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
   const [media] = useState(() => ({ tab: canCaptureTab(), voice: canRecordVoice(), touch: isCoarsePointer() }));
   const slot = useSlot();
   const appShell = useStore((s) => s.appShell);
-  const [login, setLogin] = useState({ email: "", password: "", busy: false, error: "", note: "" });
-  // The phone app shows the report with its screenshot first and asks for the account only on Send.
-  const [askAccount, setAskAccount] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const photoInput = useRef<HTMLInputElement>(null), fileInput = useRef<HTMLInputElement>(null);
 
@@ -202,14 +193,14 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
   }
 
   /** Stores what the draft hasn't stored yet in Firestore; returns the report id and the payload parts naming the files. */
-  async function storeDraft(uid: string) {
+  async function storeDraft(uid: string, guestDb?: Firestore) {
     let s = useFeedbackDraft.getState();
     const hasFiles = s.shots.length > 0 || !!s.voice || s.files.length > 0;
     // The rules take a report's files for 30 minutes; an older draft starts over with a new report.
     const stale = s.reportCreatedAt !== null && Date.now() - s.reportCreatedAt > FEEDBACK_REPORT_REUSE_MS;
     const reportId = !s.submissionId || stale ? s.startReport() : s.submissionId;
     if (hasFiles) {
-      const db = await firestore();
+      const db = guestDb ?? await firestore();
       if (useFeedbackDraft.getState().reportCreatedAt === null) {
         setProgress("Preparing…");
         try { await createFeedbackReport(db, { reportId, owner: uid, source: "game" }); s.markReportCreated(); }
@@ -243,15 +234,18 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
     if (s.text.trim().length < 10) { setError("Add a little more detail (at least 10 characters)."); return; }
     setBusy(true); setError(""); setNotice("");
     try {
+      // The phone app sends signed out too, as the website does; the web game keeps its sign-in.
       const user = await currentUser();
-      if (!user) throw new Error("Sign in to send feedback.");
-      const { reportId, ...files } = await storeDraft(user.uid);
+      const guest = !user && appShell ? await feedbackGuest().catch(() => null) : null;
+      const sender = user ?? guest?.user;
+      if (!sender) throw new Error(appShell ? "Feedback can't be sent right now. Check your connection and try again; your note is kept." : "Sign in to send feedback.");
+      const { reportId, ...files } = await storeDraft(sender.uid, guest?.db);
       setProgress("Sending…");
       const response = await siteApi("/api/feedback", {
         category: s.category || "General", title: "", description: s.text.trim(), rating: s.rating || null,
         clientSubmissionId: reportId, pagePath: "/play/", source: "game", context: gameContext(game), ...files,
         diagnostics: { metadata: { viewport: { width: innerWidth, height: innerHeight }, screen: { width: screen.width, height: screen.height }, devicePixelRatio, language: navigator.language, platform: navigator.platform, onLine: navigator.onLine } },
-      });
+      }, false, sender);
       const body = await response?.json().catch(() => null) as { receipt?: string; error?: string } | null;
       if (!response?.ok) throw new Error(body?.error || "Couldn't send your feedback. Check your connection and try again; your note is kept.");
       track("feedback_sent", { category: s.category, screenshots: s.shots.length, voice: !!s.voice, files: s.files.length });
@@ -265,26 +259,10 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
   function close() {
     if (busy) return;
     if (voice.recording) voice.stop();
-    setOpen(false); setReceipt(""); setError(""); setNotice(""); setAskAccount(false);
+    setOpen(false); setReceipt(""); setError(""); setNotice("");
   }
   closeRef.current = close;
   opener.current = openFeedback;
-
-  /** Signs in and sends the report that is waiting. */
-  async function appSignIn() {
-    setLogin((l) => ({ ...l, busy: true, error: "", note: "" }));
-    try { await signInWithPassword(login.email, login.password); }
-    catch (cause) { setLogin((l) => ({ ...l, busy: false, error: signInProblem(cause, "That email and password didn't work.") })); return; }
-    setLogin({ email: "", password: "", busy: false, error: "", note: "" });
-    setAskAccount(false);
-    await send();
-  }
-
-  async function appPasswordLink() {
-    setLogin((l) => ({ ...l, busy: true, error: "", note: "" }));
-    try { await emailPasswordLink(login.email); setLogin((l) => ({ ...l, busy: false, note: "If that address has an RTS AI account, a link to choose a password is on its way." })); }
-    catch (cause) { setLogin((l) => ({ ...l, busy: false, error: signInProblem(cause, "The email couldn't be sent. Check the address.") })); }
-  }
 
   const shots = draft.shots.map((shot) => ({ id: shot.id, url: shot.previewUrl }));
   const files = draft.files.map((file) => ({ id: file.id, name: file.name, size: file.blob.size, contentType: file.contentType, previewUrl: file.previewUrl }));
@@ -309,15 +287,6 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
           {receipt ? <>
             <p className="gfb-thanks">Your report reached the team. Receipt <strong>{receipt}</strong>.</p>
             <div className="gfb-footer"><span /><GameButton variant="primary" size="lg" onClick={close}>Back to the game</GameButton></div>
-          </> : signedIn === false && appShell && askAccount ? <>
-            {/* The phone app can't open the website's sign-in page: the same account, signed in here. */}
-            <p className="gfb-thanks">Sign in with your RTS AI account to send your report.</p>
-            <div className="gfb-text"><input aria-label="Email" type="email" autoComplete="username" value={login.email} onChange={(e) => setLogin({ ...login, email: e.target.value })} placeholder="Email" /></div>
-            <div className="gfb-text"><input aria-label="Password" type="password" autoComplete="current-password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} placeholder="Password" /></div>
-            <button type="button" className="gfb-link" disabled={login.busy || !login.email} onClick={() => void appPasswordLink()}>Forgot it, or use Google on rtsai.net? Email me a link to choose a password</button>
-            {login.note && <p role="status" className="gfb-notice">{login.note}</p>}
-            {login.error && <p role="alert" className="gfb-error">{login.error}</p>}
-            <div className="gfb-footer"><button type="button" className="gfb-chip" onClick={() => setAskAccount(false)}>Back to the report</button><button type="button" className="gfb-send" disabled={login.busy || !login.email || !login.password} onClick={() => void appSignIn()}>{login.busy ? <Loader2 size={15} className="gfb-spin" /> : null} Sign in and send</button></div>
           </> : signedIn === false && !appShell ? <>
             <p className="gfb-thanks">Sign in to send feedback with your RTS AI account.</p>
             <div className="gfb-footer"><span /><a className="gfb-send" href={signInUrl()}>Sign in</a></div>
@@ -349,7 +318,7 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
                 <OptionSelect aria-label="Feedback topic" className="gfb-topic" value={draft.category || "General"} options={CATEGORIES} onValueChange={(category) => draft.set({ category, autoCategory: false })} />
                 <div className="gfb-rating" role="radiogroup" aria-label="How’s the game so far? (optional)">{[1, 2, 3, 4, 5].map(n => <button key={n} type="button" role="radio" aria-checked={draft.rating === n} aria-label={`${n} of 5`} className={n <= draft.rating ? "on" : ""} onClick={() => draft.set({ rating: draft.rating === n ? 0 : n })}><Star size={17} /></button>)}</div>
               </div>
-              <button type="button" className="gfb-send" disabled={busy || voice.recording || draft.text.trim().length < 10} onClick={() => { if (appShell && signedIn === false) setAskAccount(true); else void send(); }}>{busy ? <><Loader2 size={15} className="gfb-spin" /> {progress || "Sending…"}</> : <><Send size={15} /> Send</>}</button>
+              <button type="button" className="gfb-send" disabled={busy || voice.recording || draft.text.trim().length < 10} onClick={() => void send()}>{busy ? <><Loader2 size={15} className="gfb-spin" /> {progress || "Sending…"}</> : <><Send size={15} /> Send</>}</button>
             </div>
           </>}
         </section>

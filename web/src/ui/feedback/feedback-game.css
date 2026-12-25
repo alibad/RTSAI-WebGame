@@ -118,8 +118,6 @@
   border-radius: 8px; color: #edf0e7; font: inherit; font-size: 16px; user-select: text;
 }
 .gfb-app .gfb-text input:focus { outline: none; border-color: var(--hud-gold, #f1d28b); }
-.gfb-app .gfb-link { justify-self: start; min-height: 44px; color: var(--hud-gold, #f1d28b); font-size: 13px; text-align: left; text-decoration: underline; }
-.gfb-app .gfb-link:disabled { opacity: .5; }
 /* The keyboard leaves a strip of the phone's landscape screen: give it to the words. */
 @media (max-height: 220px) {
   .gfb-app .gfb-head { display: none; }

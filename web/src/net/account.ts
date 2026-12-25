@@ -66,16 +66,25 @@ export async function onAccountChange(listener: (user: User | null) => void) {
   return onAuthStateChanged(auth, user => listener(user && !user.isAnonymous ? user : null));
 }
 
-/** Signs in with an RTS AI email and password on this page (the phone app, which can't open the website's sign-in). */
-export async function signInWithPassword(email: string, password: string) {
-  const [{ auth }, { signInWithEmailAndPassword }] = await Promise.all([firebaseApp(), import("firebase/auth")]);
-  await signInWithEmailAndPassword(auth, email.trim(), password);
-}
+let guest: Promise<{ user: User; db: Firestore }> | null = null;
 
-/** Emails a link to choose a password: for a forgotten one, or for a player who has only used Google on the website. */
-export async function emailPasswordLink(email: string) {
-  const [{ auth }, { sendPasswordResetEmail }] = await Promise.all([firebaseApp(), import("firebase/auth")]);
-  await sendPasswordResetEmail(auth, email.trim());
+/**
+ * A signed-out player's identity for feedback alone: a Firebase anonymous account in its own app instance, so it never
+ * looks like a sign-in to the rest of the game. The phone app uses it (owner, 25 Dec 2026: feedback needs no sign-in);
+ * the website does the same for signed-out visitors.
+ */
+export function feedbackGuest() {
+  return guest ??= (async () => {
+    const [{ initializeApp }, A, F] = await Promise.all([import("firebase/app"), import("firebase/auth"), import("firebase/firestore")]);
+    const instance = initializeApp(config, "feedback-guest");
+    const auth = A.initializeAuth(instance, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence] });
+    if (emulators) A.connectAuthEmulator(auth, `http://127.0.0.1:${authPort}`, { disableWarnings: true });
+    await auth.authStateReady();
+    const user = auth.currentUser ?? (await A.signInAnonymously(auth)).user;
+    const store = F.initializeFirestore(instance, { experimentalAutoDetectLongPolling: true });
+    if (emulators) F.connectFirestoreEmulator(store, "127.0.0.1", firestorePort);
+    return { user, db: store };
+  })().catch((cause) => { guest = null; throw cause; });
 }
 
 /** Where a signed-out player goes: the website's sign-in, which brings them back to this exact game URL. */
@@ -84,10 +93,10 @@ export function signInUrl() {
   return `${siteOrigin}/signin?next=${encodeURIComponent(back)}`;
 }
 
-/** Calls a website API as the signed-in player (events, feedback). Never throws. */
-export async function siteApi(path: string, body: unknown, keepalive = false): Promise<Response | null> {
+/** Calls a website API as the signed-in player, or as `as` (events, feedback). Never throws. */
+export async function siteApi(path: string, body: unknown, keepalive = false, as?: User): Promise<Response | null> {
   try {
-    const user = await currentUser();
+    const user = as ?? await currentUser();
     if (!user) return null;
     return await fetch(`${siteOrigin}${path}`, { method: "POST", keepalive, headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify(body) });
   } catch { return null; }
