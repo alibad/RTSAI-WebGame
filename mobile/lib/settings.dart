@@ -1,14 +1,9 @@
-// Settings and feedback, the same two panels from the home screen and from the pause menu.
-//
-//   Settings  the four volumes and the co-commander (the website's Settings dialog changes the same preferences,
-//             web/src/preferences.ts, through assets/bridge.js)
-//   Feedback  what it is about and what happened, sent as a mail the player sees before it goes
-
-import 'dart:io' show Platform;
+// Settings, the same panel from the home screen and from the pause menu: the four volumes and the co-commander (the
+// website's Settings dialog changes the same preferences, web/src/preferences.ts, through assets/bridge.js).
+// Feedback is the game's own (web/src/ui/Feedback.tsx), which the app's Feedback buttons open on the page.
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'hud/game_state.dart' show Settings;
 import 'hud/wheel_tree.dart' show Run;
@@ -19,11 +14,7 @@ const _edge = Color(0x33E9E2CF);
 const _sand = Color(0xFFF2E3B3);
 const _text = Color(0xFFEDEBE4);
 const _muted = Color(0xFF9AA4A8);
-const _go = Color(0xFF2F7D4F);
 const _pick = Color(0xFF23506A);
-
-/// Where feedback goes: the contact address on rtsai.net's privacy and terms pages.
-const feedbackAddress = 'info@humanquest.net';
 
 /// A full-screen panel with a title and a close button at the top right, where the thumb is.
 class AppPanel extends StatelessWidget {
@@ -240,119 +231,6 @@ class SettingsSegmented extends StatelessWidget {
                 ),
               ),
             ),
-        ]),
-      );
-}
-
-// ── Feedback ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// Opens the player's mail app with the report filled in; false when there is no mail app to open.
-typedef SendMail = Future<bool> Function(Uri mail);
-
-Future<bool> _openMail(Uri mail) => launchUrl(mail, mode: LaunchMode.externalApplication);
-
-/// The mail a report becomes: the topic in the subject, the player's words, then where they were.
-Uri feedbackMail({required String topic, required String text, required String where}) => Uri(
-      scheme: 'mailto',
-      path: feedbackAddress,
-      // Uri's queryParameters would write spaces as +, which mail apps show as they are.
-      query: 'subject=${Uri.encodeComponent('RTS AI phone app: $topic')}'
-          '&body=${Uri.encodeComponent('$text\n\n---\nWhere: $where\nPhone: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}')}',
-    );
-
-class FeedbackPanel extends StatefulWidget {
-  const FeedbackPanel({super.key, required this.where, required this.onClose, this.send = _openMail});
-
-  /// Where the player was, added to the report (for example 'In a match, paused').
-  final String where;
-  final VoidCallback onClose;
-  final SendMail send;
-
-  @override
-  State<FeedbackPanel> createState() => _FeedbackPanelState();
-}
-
-class _FeedbackPanelState extends State<FeedbackPanel> {
-  static const _topics = [('Bug', 'Something is broken'), ('Controls', 'Hard to use'), ('Idea', 'An idea'), ('Other', 'Something else')];
-  String _topic = 'Bug';
-  final _words = TextEditingController();
-  String _note = '';
-
-  @override
-  void dispose() {
-    _words.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final mail = feedbackMail(topic: _topic, text: _words.text.trim(), where: widget.where);
-    final ok = await widget.send(mail);
-    if (!mounted) return;
-    setState(() => _note = ok ? 'Your mail app has the report. Send it from there.' : 'No mail app is set up. Write to $feedbackAddress.');
-  }
-
-  @override
-  Widget build(BuildContext context) => AppPanel(
-        title: 'Send feedback',
-        onClose: widget.onClose,
-        action: PanelButton(icon: Icons.send_rounded, label: 'Send', color: _go, onTap: _words.text.trim().isEmpty ? null : _send),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-            width: 210,
-            // A list, because the keyboard leaves room for only two of them.
-            child: ListView(padding: EdgeInsets.zero, children: [
-              const _Heading('ABOUT'),
-              for (final (value, label) in _topics)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _topic = value),
-                    child: Container(
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      alignment: Alignment.centerLeft,
-                      decoration: BoxDecoration(
-                        color: value == _topic ? _pick : _panel,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: value == _topic ? _sand : _edge),
-                      ),
-                      child: Text(label, style: TextStyle(color: value == _topic ? _text : _muted, fontSize: 14, fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                ),
-            ]),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const _Heading('WHAT HAPPENED?'),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(12), border: Border.all(color: _edge)),
-                  child: TextField(
-                    controller: _words,
-                    maxLines: null,
-                    expands: true,
-                    onChanged: (_) => setState(() {}),
-                    style: const TextStyle(color: _text, fontSize: 15),
-                    cursorColor: _sand,
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      hintText: 'What you did, what you expected, and what the game did instead.',
-                      hintStyle: TextStyle(color: _muted, fontSize: 14),
-                    ),
-                  ),
-                ),
-              ),
-              if (_note.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_note, style: const TextStyle(color: _muted, fontSize: 12)),
-                ),
-            ]),
-          ),
         ]),
       );
 }

@@ -106,7 +106,51 @@ class GameServer {
 
   Future<void> stop() async => _server?.close(force: true);
 
+  /// The website's APIs the page calls on its own origin (an --app page, tools/build-public.mjs), passed on to rtsai.net
+  /// as they are: the player's sign-in token goes with them, so the website checks the player as it does on rtsai.net.
+  static const siteApis = {'/api/feedback', '/api/event'};
+  static final site = Uri.parse('https://rtsai.net');
+
+  /// Sends the request to the website; tests replace it.
+  Future<(int, String, List<int>)> Function(String path, String? auth, String? type, List<int> body) post = _post;
+
+  static Future<(int, String, List<int>)> _post(String path, String? auth, String? type, List<int> body) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final out = await client.postUrl(site.resolve(path));
+      if (auth != null) out.headers.set(HttpHeaders.authorizationHeader, auth);
+      out.headers.set(HttpHeaders.contentTypeHeader, type ?? 'application/json');
+      out.add(body);
+      final back = await out.close();
+      final bytes = await back.fold<List<int>>([], (a, b) => a..addAll(b));
+      return (back.statusCode, back.headers.contentType?.toString() ?? 'application/json', bytes);
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _api(HttpRequest req) async {
+    final res = req.response;
+    try {
+      final body = await req.fold<List<int>>([], (a, b) => a..addAll(b));
+      if (body.length > 1 << 20) {
+        res.statusCode = HttpStatus.requestEntityTooLarge;
+        return;
+      }
+      final (status, type, bytes) = await post(req.uri.path, req.headers.value(HttpHeaders.authorizationHeader),
+          req.headers.value(HttpHeaders.contentTypeHeader), body);
+      res.statusCode = status;
+      res.headers.set(HttpHeaders.contentTypeHeader, type);
+      res.add(bytes);
+    } catch (_) {
+      res.statusCode = HttpStatus.badGateway;
+    } finally {
+      await res.close();
+    }
+  }
+
   Future<void> _handle(HttpRequest req) async {
+    if (req.method == 'POST' && siteApis.contains(req.uri.path)) return _api(req);
     final res = req.response;
     try {
       if (req.method != 'GET' && req.method != 'HEAD') {

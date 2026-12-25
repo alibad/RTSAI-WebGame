@@ -64,6 +64,10 @@ export interface Store {
   keysOpen: boolean;
   /** DisableUserInterface (Shift+=): the HUD hidden, the battlefield only. */
   uiHidden: boolean;
+  /** The page runs inside the phone app (mobile/assets/bridge.js sets it), which draws its own controls. */
+  appShell: boolean;
+  /** The feedback dialog is open (the phone app steps its controls aside for it). */
+  feedbackOpen: boolean;
   /** Browser strategy adviser, with an optional local model/voice companion on development servers. */
   cc: CoCommanderState;
   ccAvailable: boolean;
@@ -132,6 +136,8 @@ export const useStore = create<Store>((set) => ({
   menuOpen: false,
   keysOpen: false,
   uiHidden: false,
+  appShell: false,
+  feedbackOpen: false,
   cc: initialCoCommander(companionDeveloperTools),
   ccAvailable: false,
   ccLocalAvailable: false,

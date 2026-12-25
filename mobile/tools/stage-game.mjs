@@ -1,6 +1,6 @@
 // Copies a built web game into the phone test app (mobile/game/, ignored by Git) and lists its folders as Flutter
 // assets, so `flutter build ios` bundles it and the app serves it offline (lib/game_server.dart).
-//   node tools/build-public.mjs --nogate --out build/mobile-web      (in RTSAI-WebGame, on the build PC)
+//   node tools/build-public.mjs --app --out build/mobile-web         (in RTSAI-WebGame, on the build PC; --app keeps accounts for feedback)
 //   node mobile/tools/stage-game.mjs --from build/mobile-web [--with-art-pack]
 //   node mobile/tools/stage-game.mjs --clear                          (back to no bundled game)
 // Only a nogate build is accepted: the sign-in gate needs rtsai.net's own origin, which a bundled page doesn't have.

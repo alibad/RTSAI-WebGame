@@ -122,6 +122,8 @@
     const over = ui?.win === 'Won' || ui?.win === 'Lost';
     const playing = s.phase === 'playing' && !over && !window.game?.sandboxMatch && !window.game?.replayMatch;
     if (window.game && playing !== s.uiHidden) s.set({ uiHidden: playing });
+    // The page's own Feedback launcher gives way to the app's buttons (web/src/App.tsx).
+    if (!s.appShell) s.set({ appShell: true });
     // Placing a building is a drag in the app: its outline follows the finger (web/src/touch.ts). The website keeps tap.
     if (window.game) window.game.touchPlaceDrag = true;
     // The page keeps a column free for its sidebar (web/src/App.tsx sizes the canvas by --sidebar-w) even while its HUD
@@ -173,7 +175,7 @@
       groups: ui?.groups ?? [],
       objectives: mission.filter((o) => o.status === 'active' && !o.secondary).map((o) => o.text).slice(0, 3),
       goals: mission.map((o) => ({ text: o.text, status: o.status, secondary: !!o.secondary, progress: o.progress ?? '' })),
-      radar: !!ui?.radar, view, cc, prefs: prefs(s),
+      radar: !!ui?.radar, view, cc, prefs: prefs(s), feedback: !!s.feedbackOpen,
     };
   };
 
@@ -331,6 +333,9 @@
         }
         case 'pause': g.setPaused(c.on ?? !window.store.getState().paused); break;
         case 'quit': g.quit(); break;
+        // The game's own feedback (web/src/ui/Feedback.tsx): a screenshot of this screen, markup, voice, files, sent to
+        // the team's inbox with the player's account. The app steps its controls aside while it is open.
+        case 'feedback': window.rtsai?.openFeedback?.(); break;
         case 'setPref': {
           if (!['master', 'effects', 'music', 'voice'].includes(c.key)) break;
           window.rtsai?.savePreferences?.({ [c.key]: Math.max(0, Math.min(1, Number(c.value) || 0)) });

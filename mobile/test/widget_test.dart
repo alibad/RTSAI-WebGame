@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,36 @@ void main() {
     expect(parseRange('bytes=-100', 1000), (900, 999));
     expect(parseRange('bytes=2000-', 1000), isNull);
     expect(parseRange(null, 1000), isNull);
+  });
+
+  test('passes the website\'s feedback API on to rtsai.net with the player\'s token, and nothing else', () async {
+    final dir = await Directory.systemTemp.createTemp('game');
+    File('${dir.path}/index.html').writeAsStringSync('<!doctype html>');
+    final server = GameServer(dir);
+    final calls = <(String, String?, String)>[];
+    server.post = (path, auth, type, body) async {
+      calls.add((path, auth, utf8.decode(body)));
+      return (200, 'application/json', utf8.encode('{"receipt":"RTS-1"}'));
+    };
+    final origin = await server.start(port: 0);
+    final client = HttpClient();
+    try {
+      final req = await client.postUrl(origin.resolve('api/feedback'));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer t0k');
+      req.headers.contentType = ContentType.json;
+      req.write('{"description":"hello there"}');
+      final res = await req.close();
+      expect(res.statusCode, 200);
+      expect(await utf8.decoder.bind(res).join(), '{"receipt":"RTS-1"}');
+      expect(calls.single, ('/api/feedback', 'Bearer t0k', '{"description":"hello there"}'));
+      final other = await (await client.postUrl(origin.resolve('api/admin'))).close();
+      expect(other.statusCode, HttpStatus.methodNotAllowed);
+      await other.drain<void>();
+      expect(calls.length, 1);
+    } finally {
+      client.close();
+      await server.stop();
+    }
   });
 
   test('serves files with isolation, brotli marks and ranges', () async {

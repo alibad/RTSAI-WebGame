@@ -70,7 +70,7 @@ class _GameHudState extends State<GameHud> {
         Positioned(
           top: 8,
           left: 170,
-          right: 170,
+          right: 210,
           child: SafeArea(
             child: Center(
               child: _Pill(
@@ -169,6 +169,25 @@ class _GameHudState extends State<GameHud> {
                 ),
               ),
               const SizedBox(height: 6),
+              // The game's own feedback, from every screen (a screenshot of the battlefield goes with it).
+              Semantics(
+                button: true,
+                label: 'Feedback',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    widget.run({'do': 'feedback'});
+                  },
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                    child: const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFFFFFFFF), size: 22),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
               ObjectivesChip(goals: s.goals),
             ]),
             const SizedBox(width: 8),
@@ -227,7 +246,7 @@ class PauseScreen extends StatefulWidget {
   State<PauseScreen> createState() => _PauseScreenState();
 }
 
-enum _PauseView { menu, quit, settings, feedback }
+enum _PauseView { menu, quit, settings }
 
 class _PauseScreenState extends State<PauseScreen> {
   _PauseView _view = _PauseView.menu;
@@ -237,8 +256,7 @@ class _PauseScreenState extends State<PauseScreen> {
   @override
   Widget build(BuildContext context) {
     if (_view == _PauseView.settings) return SettingsPanel(prefs: widget.prefs, run: widget.run, onClose: () => _show(_PauseView.menu));
-    if (_view == _PauseView.feedback) return FeedbackPanel(where: 'In a match (paused)', onClose: () => _show(_PauseView.menu));
-    final asking = _view == _PauseView.quit;
+        final asking = _view == _PauseView.quit;
     return ColoredBox(
       color: const Color(0xCC0B1116),
       child: SafeArea(
@@ -265,7 +283,7 @@ class _PauseScreenState extends State<PauseScreen> {
                 Row(children: [
                   Expanded(child: _PauseButton('Settings', const Color(0xFF26323A), () => _show(_PauseView.settings), icon: Icons.tune_rounded)),
                   const SizedBox(width: 12),
-                  Expanded(child: _PauseButton('Feedback', const Color(0xFF26323A), () => _show(_PauseView.feedback), icon: Icons.chat_bubble_outline_rounded)),
+                  Expanded(child: _PauseButton('Feedback', const Color(0xFF26323A), () => widget.run({'do': 'feedback'}), icon: Icons.chat_bubble_outline_rounded)),
                 ]),
                 const SizedBox(height: 12),
                 _PauseButton('Quit match', const Color(0xFF26323A), () => _show(_PauseView.quit)),

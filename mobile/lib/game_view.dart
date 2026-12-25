@@ -232,11 +232,12 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
       backgroundColor: const Color(0xFF000000),
       body: Stack(children: [
         Positioned.fill(child: WebViewWidget(controller: _web)),
-        if (widget.mobileUi) Positioned.fill(child: GameHud(state: _game, icons: _icons, run: _send, minimap: _minimap)),
+        // While the game's feedback dialog is open the app's controls step aside (kept, so a menu comes back as it was).
+        if (widget.mobileUi) Positioned.fill(child: Offstage(offstage: _game.feedback, child: GameHud(state: _game, icons: _icons, run: _send, minimap: _minimap))),
         // The app's own menus cover the page's while it starts, between matches and while a match is built.
         if (widget.mobileUi && const {'boot', 'setup', 'loading'}.contains(_game.phase))
           Positioned.fill(
-            child: MenuLayer(
+            child: Offstage(offstage: _game.feedback, child: MenuLayer(
               phase: _game.phase,
               data: _menu,
               previews: _previews,
@@ -253,7 +254,7 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
                   _web.loadRequest(widget.url);
                 }
               },
-            ),
+            )),
           ),
         if (!(widget.standalone && widget.mobileUi)) Positioned(
           top: 6,

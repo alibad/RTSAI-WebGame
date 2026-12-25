@@ -18,7 +18,7 @@ import { campaign, launchable } from "./campaign";
 import { CoachPanel } from "./ui/Coach";
 import { Annotations } from "./ui/Annotations";
 import { installTelemetry } from "./net/telemetry";
-import { Feedback } from "./ui/Feedback";
+import { Feedback, openFeedbackFromApp } from "./ui/Feedback";
 import { FeedbackSlot } from "./ui/feedback/slot";
 import { MainMenu } from "./ui/MainMenu";
 import { GraphicsState } from "./ui/GraphicsState";
@@ -168,13 +168,14 @@ export default function App() {
   });
   const phase = useStore((s) => s.phase);
   const uiHidden = useStore((s) => s.uiHidden);
+  const appShell = useStore((s) => s.appShell);
   const graphics = useStore((s) => s.graphics);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const g = new Game(canvasRef.current!);
     // rtsai: what the phone app's own menus need from the page beyond game and store (mobile/assets/bridge.js).
-    Object.assign(window as object, { game: g, store: useStore, rtsai: { campaign, launchable, firstBattleOffered, firstBattleScenario, preferences, savePreferences } });
+    Object.assign(window as object, { game: g, store: useStore, rtsai: { campaign, launchable, firstBattleOffered, firstBattleScenario, preferences, savePreferences, openFeedback: openFeedbackFromApp } });
     const only = params.get("only") ?? (params.get("shot") === "1" ? "r2" : null);
     if (only) g.renderer.actorFilter = (t) => g.client.str(t).startsWith(only);
     setGame(g);
@@ -391,7 +392,8 @@ export default function App() {
       {game && (playing || phase === "loading" || graphics === "failed") && <GraphicsState game={game} />}
       {!uiHidden && <ReleaseNotice playing={playing} />}
       {/* One feedback launcher for every screen: over the visible screen's FeedbackSlot, else in its own corner. */}
-      {game && !uiHidden && <Feedback game={game} />}
+      {/* In the phone app its own buttons open it (window.rtsai.openFeedback), so the page shows no launcher there. */}
+      {game && (!uiHidden || appShell) && <Feedback game={game} launcher={!appShell} />}
     </div>
   );
 }

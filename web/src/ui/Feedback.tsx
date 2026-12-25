@@ -5,7 +5,7 @@ import type { Game } from "../game";
 import { useStore } from "../store";
 import { OptionSelect, type Option } from "../components/ui/fields";
 import { kitPopupOpen } from "../components/ui/layers";
-import { accountsConfigured, currentUser, firestore, onAccountChange, signInUrl, siteApi } from "../net/account";
+import { accountsConfigured, currentUser, firestore, onAccountChange, signInUrl, signInWithPassword, siteApi } from "../net/account";
 import { track } from "../net/track";
 import { useFeedbackDraft } from "./feedback/draft";
 import { DropZone, FileChips, RecordingBar, ShotStrip, usePastedFiles, VoicePlayer } from "./feedback/FeedbackMedia";
@@ -70,7 +70,11 @@ async function canvasToPng(canvas: HTMLCanvasElement) {
   return blob;
 }
 
-export function Feedback({ game }: { game: Game }) {
+/** Opens the feedback dialog from outside it (the phone app's own Feedback buttons, through window.rtsai). */
+const opener: { current: (() => Promise<void>) | null } = { current: null };
+export function openFeedbackFromApp() { void opener.current?.(); return !!opener.current; }
+
+export function Feedback({ game, launcher = true }: { game: Game; launcher?: boolean }) {
   const draft = useFeedbackDraft();
   const [open, setOpen] = useState(false);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -79,6 +83,8 @@ export function Feedback({ game }: { game: Game }) {
   const [capturing, setCapturing] = useState(false), [opening, setOpening] = useState(false);
   const [media] = useState(() => ({ tab: canCaptureTab(), voice: canRecordVoice(), touch: isCoarsePointer() }));
   const slot = useSlot();
+  const appShell = useStore((s) => s.appShell);
+  const [login, setLogin] = useState({ email: "", password: "", busy: false, error: "" });
   const textRef = useRef<HTMLTextAreaElement>(null);
   const photoInput = useRef<HTMLInputElement>(null), fileInput = useRef<HTMLInputElement>(null);
 
@@ -96,6 +102,7 @@ export function Feedback({ game }: { game: Game }) {
     void onAccountChange((user) => setSignedIn(!!user)).then((unsubscribe) => { if (alive) stop = unsubscribe; else unsubscribe(); });
     return () => { alive = false; stop?.(); };
   }, [open]);
+  useEffect(() => { useStore.setState({ feedbackOpen: open }); return () => useStore.setState({ feedbackOpen: false }); }, [open]);
   useEffect(() => { if (open && !annotating) requestAnimationFrame(() => textRef.current?.focus()); }, [open, annotating]);
   useEffect(() => { if (!open && voice.recording) voice.stop(); }, [open, voice]);
   usePastedFiles(open && !annotating && !receipt, (files) => void addFiles(files));
@@ -251,6 +258,13 @@ export function Feedback({ game }: { game: Game }) {
     setOpen(false); setReceipt(""); setError(""); setNotice("");
   }
   closeRef.current = close;
+  opener.current = openFeedback;
+
+  async function appSignIn() {
+    setLogin((l) => ({ ...l, busy: true, error: "" }));
+    try { await signInWithPassword(login.email, login.password); setLogin({ email: "", password: "", busy: false, error: "" }); }
+    catch { setLogin((l) => ({ ...l, busy: false, error: "That email and password didn't work." })); }
+  }
 
   const shots = draft.shots.map((shot) => ({ id: shot.id, url: shot.previewUrl }));
   const files = draft.files.map((file) => ({ id: file.id, name: file.name, size: file.blob.size, contentType: file.contentType, previewUrl: file.previewUrl }));
@@ -260,7 +274,7 @@ export function Feedback({ game }: { game: Game }) {
 
   // The page's top layer (document.body), above the HUD, the menus and open dialogs such as Settings.
   return createPortal(<>
-    {!open && <button type="button" className={FEEDBACK_LAUNCHER_CLASS} data-variant={slot?.kind ?? "corner"} data-ui-sfx aria-label="Feedback" title="Send feedback (a screenshot of this screen is attached)" aria-busy={opening || undefined}
+    {!open && launcher && <button type="button" className={FEEDBACK_LAUNCHER_CLASS} data-variant={slot?.kind ?? "corner"} data-ui-sfx aria-label="Feedback" title="Send feedback (a screenshot of this screen is attached)" aria-busy={opening || undefined}
       style={slot ? { left: slot.left, top: slot.top, width: slot.width, height: slot.height, bottom: "auto" } : undefined} onClick={() => void openFeedback()}>
       {opening ? <Loader2 size={15} className="gfb-spin" aria-hidden="true" /> : <MessageSquareHeart size={15} aria-hidden="true" />}<span>Feedback</span>
     </button>}
@@ -275,6 +289,13 @@ export function Feedback({ game }: { game: Game }) {
           {receipt ? <>
             <p className="gfb-thanks">Your report reached the team. Receipt <strong>{receipt}</strong>.</p>
             <div className="gfb-footer"><span /><GameButton variant="primary" size="lg" onClick={close}>Back to the game</GameButton></div>
+          </> : signedIn === false && appShell ? <>
+            {/* The phone app can't open the website's sign-in page: the same account, signed in here. */}
+            <p className="gfb-thanks">Sign in with your RTS AI email and password to send feedback.</p>
+            <div className="gfb-text"><input aria-label="Email" type="email" autoComplete="username" value={login.email} onChange={(e) => setLogin({ ...login, email: e.target.value })} placeholder="Email" /></div>
+            <div className="gfb-text"><input aria-label="Password" type="password" autoComplete="current-password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} placeholder="Password" /></div>
+            {login.error && <p role="alert" className="gfb-error">{login.error}</p>}
+            <div className="gfb-footer"><span /><button type="button" className="gfb-send" disabled={login.busy || !login.email || !login.password} onClick={() => void appSignIn()}>{login.busy ? <Loader2 size={15} className="gfb-spin" /> : null} Sign in</button></div>
           </> : signedIn === false ? <>
             <p className="gfb-thanks">Sign in to send feedback with your RTS AI account.</p>
             <div className="gfb-footer"><span /><a className="gfb-send" href={signInUrl()}>Sign in</a></div>

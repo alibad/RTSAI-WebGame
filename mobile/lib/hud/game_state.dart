@@ -97,7 +97,7 @@ class GameState {
   GameState.empty()
       : phase = 'boot', win = '', paused = false, cash = 0, powerProvided = 0, powerDrained = 0, mode = '', queues = const [],
         selection = const [], commands = const {}, stances = const [], powers = const [], groups = const [], objectives = const [],
-        goals = const [], radar = false, view = null, cc = null, prefs = null;
+        goals = const [], radar = false, view = null, cc = null, prefs = null, feedback = false;
 
   GameState.fromJson(Map m)
       : phase = m['phase'] as String? ?? 'boot',
@@ -118,7 +118,8 @@ class GameState {
         radar = m['radar'] == true,
         view = _rect(m['view']),
         cc = m['cc'] is Map ? CoCommanderInfo(m['cc'] as Map) : null,
-        prefs = m['prefs'] is Map ? Settings(m['prefs'] as Map) : null;
+        prefs = m['prefs'] is Map ? Settings(m['prefs'] as Map) : null,
+        feedback = m['feedback'] == true;
 
   static ui.Rect? _rect(Object? v) {
     if (v is! List || v.length != 4) return null;
@@ -164,6 +165,9 @@ class GameState {
 
   /// The player's settings, once the page has them.
   final Settings? prefs;
+
+  /// The game's feedback dialog is open on the page: the app's controls step aside so it can be used.
+  final bool feedback;
 
   bool get playing => phase == 'playing';
 

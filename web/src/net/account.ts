@@ -66,6 +66,12 @@ export async function onAccountChange(listener: (user: User | null) => void) {
   return onAuthStateChanged(auth, user => listener(user && !user.isAnonymous ? user : null));
 }
 
+/** Signs in with an RTS AI email and password on this page (the phone app, which can't open the website's sign-in). */
+export async function signInWithPassword(email: string, password: string) {
+  const [{ auth }, { signInWithEmailAndPassword }] = await Promise.all([firebaseApp(), import("firebase/auth")]);
+  await signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
 /** Where a signed-out player goes: the website's sign-in, which brings them back to this exact game URL. */
 export function signInUrl() {
   const back = (location.hostname === "rtsai.net" || location.hostname === "www.rtsai.net" ? location.pathname : "/play/") + location.search;

@@ -65,7 +65,7 @@ class MenuLayer extends StatefulWidget {
 class _MenuLayerState extends State<MenuLayer> {
   MenuScreen _screen = MenuScreen.home;
 
-  /// Settings or Feedback, over the menus.
+  /// Settings, over the menus.
   String _panel = '';
 
   @override
@@ -112,7 +112,6 @@ class _MenuLayerState extends State<MenuLayer> {
             ),
           ),
         if (_panel == 'settings') SettingsPanel(prefs: widget.prefs, run: widget.run, onClose: () => setState(() => _panel = '')),
-        if (_panel == 'feedback') FeedbackPanel(where: 'Home screen', onClose: () => setState(() => _panel = '')),
       ]),
     );
   }
@@ -156,7 +155,7 @@ class _Home extends StatelessWidget {
   final void Function(MenuScreen) open;
   final VoidCallback? onTests;
 
-  /// Opens 'settings' or 'feedback'.
+  /// Opens 'settings'.
   final void Function(String) panel;
 
   @override
@@ -176,7 +175,7 @@ class _Home extends StatelessWidget {
             const Spacer(),
             Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
               PanelButton(icon: Icons.tune_rounded, label: 'Settings', onTap: () => panel('settings')),
-              PanelButton(icon: Icons.chat_bubble_outline_rounded, label: 'Feedback', onTap: () => panel('feedback')),
+              PanelButton(icon: Icons.chat_bubble_outline_rounded, label: 'Feedback', onTap: () => run({'do': 'feedback'})),
               if (onTests != null)
                 GestureDetector(
                   onTap: onTests,
@@ -343,7 +342,7 @@ class _SkirmishScreenState extends State<SkirmishScreen> {
     final ready = d.ready(_map);
     final map = d.maps.where((m) => m.id == _map).firstOrNull;
     return Column(children: [
-      _TopBar(title: 'Skirmish', back: widget.back),
+      _TopBar(title: 'Skirmish', back: widget.back, run: widget.run),
       const SizedBox(height: 8),
       Expanded(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -507,7 +506,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
     final chapters = d.acts.expand((a) => a.chapters).toList();
     final c = chapters.where((x) => x.id == _chapter).firstOrNull;
     return Column(children: [
-      _TopBar(title: d.campaignTitle.isEmpty ? 'Campaign' : d.campaignTitle, back: widget.back),
+      _TopBar(title: d.campaignTitle.isEmpty ? 'Campaign' : d.campaignTitle, back: widget.back, run: widget.run),
       const SizedBox(height: 8),
       Expanded(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -629,9 +628,10 @@ class _TapState extends State<_Tap> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.back});
+  const _TopBar({required this.title, required this.back, required this.run});
   final String title;
   final VoidCallback back;
+  final Run run;
 
   @override
   Widget build(BuildContext context) => Row(children: [
@@ -650,6 +650,7 @@ class _TopBar extends StatelessWidget {
         ),
         const SizedBox(width: 14),
         Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _text, fontSize: 22, fontWeight: FontWeight.w800))),
+        PanelButton(icon: Icons.chat_bubble_outline_rounded, label: 'Feedback', onTap: () => run({'do': 'feedback'})),
       ]);
 }
 

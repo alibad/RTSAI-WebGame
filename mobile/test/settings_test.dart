@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rtsai_mobile/hud/game_state.dart';
 import 'package:rtsai_mobile/hud/hud.dart';
-import 'package:rtsai_mobile/settings.dart';
 
 void main() {
   Future<void> phone(WidgetTester tester) async {
@@ -34,39 +33,17 @@ void main() {
     expect(find.text('Paused'), findsOneWidget);
   });
 
-  testWidgets('feedback: Send waits for words, then opens a filled-in mail', (tester) async {
+  testWidgets('pause menu: Feedback opens the game\'s own feedback', (tester) async {
     await phone(tester);
-    Uri? mailed;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: FeedbackPanel(where: 'Home screen', onClose: () {}, send: (m) async { mailed = m; return true; })),
-    ));
-    await tester.tap(find.text('Send'));
+    final sent = <Map<String, Object?>>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PauseScreen(run: sent.add))));
+    await tester.tap(find.text('Feedback'));
     await tester.pump();
-    expect(mailed, isNull);
-    await tester.tap(find.text('Hard to use'));
-    await tester.enterText(find.byType(TextField), 'Placing is fiddly');
-    await tester.pump();
-    await tester.tap(find.text('Send'));
-    await tester.pump();
-    expect(mailed!.scheme, 'mailto');
-    expect(mailed!.path, feedbackAddress);
-    final q = Uri.decodeComponent(mailed!.query);
-    expect(q, contains('subject=RTS AI phone app: Controls'));
-    expect(q, contains('Placing is fiddly'));
-    expect(q, contains('Where: Home screen'));
-    expect(find.textContaining('Your mail app has the report'), findsOneWidget);
+    expect(sent.last, {'do': 'feedback'});
   });
 
-  testWidgets('feedback: the words stay readable and Send in reach with the keyboard open', (tester) async {
-    await phone(tester);
-    // An iPhone's landscape keyboard covers a little over half the screen.
-    tester.view.viewInsets = FakeViewPadding(bottom: tester.view.physicalSize.height * .56);
-    addTearDown(tester.view.resetViewInsets);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: FeedbackPanel(where: 'Home screen', onClose: () {}, send: (m) async => true)),
-    ));
-    expect(tester.takeException(), isNull);
-    expect(tester.getSize(find.byType(TextField)).height, greaterThan(60));
-    expect(find.text('Send').hitTestable(), findsOneWidget);
+  test('state: the page\'s feedback dialog is reported open', () {
+    expect(GameState.fromJson({'phase': 'playing', 'feedback': true}).feedback, isTrue);
+    expect(GameState.fromJson({'phase': 'playing'}).feedback, isFalse);
   });
 }
