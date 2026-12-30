@@ -47,7 +47,7 @@ export default defineConfig({
   // Keep HTML inputs and root on the same resolved path in Windows packaged-app build snapshots.
   root: __dirname,
   base: "./",
-  plugins: [websiteSource(), react(), tailwindcss()],
+  plugins: [walkthrough(), websiteSource(), react(), tailwindcss()],
   define: { "import.meta.env.VITE_GAME_COMMIT": JSON.stringify(gameCommit()) },
   // One React for the game and the website's components.
   resolve: { alias: { "@site": site }, dedupe: ["react", "react-dom", "lucide-react"] },
@@ -57,3 +57,20 @@ export default defineConfig({
   build: { target: "es2022", sourcemap: process.env.RTSAI_PUBLIC_BUILD === "1" ? "hidden" : true },
   worker: { format: "es" },
 });
+
+// Keep existing local bookmarks on the full game entry.
+function walkthrough(): Plugin {
+  return {
+    name: "local-skirmish-guide",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = new URL(req.url || "/", "http://localhost");
+        if (!/^\/walkthrough(?:\/stage)?\/?$/.test(url.pathname)) return next();
+        if (!["127.0.0.1", "::1"].includes(req.socket.remoteAddress || "")) return next();
+        url.searchParams.set("walkthrough", "rts");
+        res.writeHead(307, { Location: "/" + url.search, "Cache-Control": "no-store" }).end();
+      });
+    },
+  };
+}

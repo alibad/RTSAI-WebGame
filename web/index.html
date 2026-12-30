@@ -14,5 +14,6 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-  </body>
+  <script>(()=>{if(!['127.0.0.1','localhost'].includes(location.hostname))return;try{if(new URLSearchParams(location.search).get('walkthrough')!=='rts'&&sessionStorage.getItem('hq:active')!=='rts')return;const s=document.createElement('script');s.src='/hq-tour.js';document.head.append(s)}catch{}})();</script>
+</body>
 </html>
