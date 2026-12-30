@@ -78,15 +78,18 @@ delete globalThis.localStorage; delete globalThis.addEventListener;
 
 // telemetry.ts: match_ended repeats match_started's map and faction.
 const calls = [];
-globalThis.__track = (name, props) => calls.push({ name, props });
+globalThis.__track = (name, props, forAnalytics) => calls.push({ name, props, ...(forAnalytics ? { forAnalytics } : {}) });
 const listeners = [];
 const state = { profile: 'public', phase: 'setup', ui: null, info: { localPlayer: 'Me', players: [{ name: 'Me', faction: 'russia' }, { name: 'Bot', faction: 'america' }] } };
 globalThis.__store = { getState: () => state, subscribe: (f) => listeners.push(f) };
 globalThis.window = new EventTarget();
+const reportUrl = moduleUrl('web/src/net/error-report.ts', (s) => s);
 const telemetryUrl = moduleUrl('web/src/net/telemetry.ts', (s) => s
   .replace('import { useStore } from "../store";', 'const useStore = globalThis.__store;')
   .replace('import { track } from "./track";', 'const track = (...a) => globalThis.__track(...a);')
   .replace('import { gpuInfo } from "../gpu";', 'const gpuInfo = () => ({ software: false });')
+  .replace('from "./error-report"', `from "${reportUrl}"`)
+  .replaceAll('import.meta.env', '({ VITE_GAME_COMMIT: "341d2c2df05edcc8768bcac4f574835406890714" })')
   .replace(/import type [^;]*;/, ''));
 const { installTelemetry } = await import(telemetryUrl);
 const game = { scenarioJson: JSON.stringify({ map: 'thunderpeak-ridge', players: [{ client: 0 }, { bot: 'normal' }] }) };
@@ -110,16 +113,57 @@ const missionEnd = calls.find((c) => c.name === 'match_ended');
 assert.deepEqual([missionEnd.props.kind, missionEnd.props.result, missionEnd.props.map, missionEnd.props.faction], ['campaign', 'left', 'glass-island-mission', 'russia']);
 assert.equal(calls.filter((c) => c.name === 'game_loaded').length, 0, 'game_loaded is reported once');
 
-// Uncaught failures are counted without leaking arbitrary rejected values, error messages or URL queries.
-globalThis.location = { href: 'http://127.0.0.1/' };
+// Uncaught failures say what broke, where in the code and what the player was doing, with anything personal masked.
+globalThis.location = new URL('https://rtsai.net/play/');
 calls.length = 0;
-const failure = () => Object.assign(new Event('error'), { error: new TypeError('private diagnostic text'), filename: 'http://127.0.0.1/assets/game-abc.js?private=value', lineno: 42 });
-window.dispatchEvent(failure()); window.dispatchEvent(failure());
+const thrown = (error, more = {}) => Object.assign(new Event('error'), { error, message: `Uncaught ${error}`, filename: 'https://rtsai.net/play/assets/game-abc.js?private=value', lineno: 42, colno: 7, ...more });
+const broken = Object.assign(new TypeError("Cannot read properties of undefined (reading 'faction')"), { stack: `TypeError: Cannot read properties of undefined (reading 'faction')
+    at Qe (https://rtsai.net/play/assets/index-xd-N-37u.js:325:41200)
+    at HTMLButtonElement.<anonymous> (https://rtsai.net/play/assets/index-xd-N-37u.js:9:88)` });
+window.dispatchEvent(thrown(broken)); window.dispatchEvent(thrown(broken));
+assert.equal(calls.length, 1, 'duplicate page errors are suppressed');
+assert.deepEqual(calls[0].props, { where: 'page', message: "Cannot read properties of undefined (reading 'faction')", error: 'TypeError', code: undefined,
+  at: 'index-xd-N-37u.js:325:41200', stack: 'index-xd-N-37u.js:9:88', screen: 'menu', kind: undefined, map: undefined, faction: undefined, minutes: undefined,
+  mode: 'isometric', gpu: 'hardware', version: '341d2c2df05e' });
+assert.deepEqual(calls[0].forAnalytics, { where: 'page', message: 'TypeError' }, 'Google Analytics gets the kind of failure only');
 window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: { private: 'never send this object' } }));
-assert.equal(calls.length, 2, 'duplicate page errors are suppressed');
-assert.deepEqual(calls[0], { name: 'game_error', props: { where: 'page', message: 'TypeError', file: 'game-abc.js', line: 42 } });
 assert.equal(calls[1].props.where, 'promise');
-assert.ok(!JSON.stringify(calls).includes('private'), 'no messages, arbitrary values or query strings in page diagnostics');
+assert.equal(calls[1].props.message, 'Failed without an error (object)');
+window.dispatchEvent(thrown(null, { message: 'ResizeObserver loop completed with undelivered notifications.' }));
+assert.equal(calls.length, 2, 'a postponed layout measurement is not an error');
+window.dispatchEvent(thrown(Object.assign(new Error('no stack'), { stack: undefined })));
+assert.equal(calls[2].props.at, 'game-abc.js:42:7', 'without a stack, the event says where');
+assert.ok(!JSON.stringify(calls).includes('private'), 'no rejected values or query strings');
+
+const { maskText, stackPlaces } = await import(reportUrl);
+for (const [text, masked] of [
+  ['https://rtsai-play-cdn.pages.dev/rt-1/public/aot/a.wasm?k=1: HTTP 404', '/rt-1/public/aot/a.wasm: HTTP 404'],
+  ['Failed to fetch https://example.com/u/ali?token=1.', 'Failed to fetch [link].'],
+  ['No player ali.b@example.com here', 'No player [email] here'],
+  ['Cannot open C:\\Users\\Ali\\battle.json', 'Cannot open [path]'],
+  ['Cannot open /Users/ali/battle.json now', 'Cannot open [path] now'],
+  ['Peer 192.168.1.20 left', 'Peer [ip] left'],
+  ['uid P4ey9iDEiqXvtN9TDcEPjGV38WF3 refused', 'uid [id] refused'],
+  ['Synchronization mismatch at frame 812', 'Synchronization mismatch at frame 812'],
+  ['Unexpected token, "a player wrote this long private sentence here" is not valid JSON', 'Unexpected token, "[text]" is not valid JSON'],
+]) assert.equal(maskText(text), masked);
+assert.deepEqual(stackPlaces('f@https://rtsai.net/play/assets/worker-a1.js:3:14\n@https://rtsai.net/play/assets/worker-a1.js:3:90'), ['worker-a1.js:3:14', 'worker-a1.js:3:90'], 'Firefox and Safari stacks');
+
+// The game itself stops: the match it happened in, and the engine's own methods from the runtime's report.
+calls.length = 0;
+game.scenarioJson = JSON.stringify({ map: 'twin-fords', players: [{ client: 0 }, { bot: 'normal' }] });
+set({ phase: 'playing' });
+window.dispatchEvent(new Event('rtsai:world-started'));
+set({ phase: 'error', error: `Object reference not set to an instance of an object.
+Error: Object reference not set
+   at OpenRA.Mods.Common.Traits.Mobile.Tick(Actor self)
+   at OpenRA.World.Tick()
+    at abc (https://rtsai.net/play/assets/worker-a1.js:3:14)` });
+const stopped = calls.find((c) => c.name === 'game_error').props;
+assert.equal(stopped.message, 'Object reference not set to an instance of an object.');
+assert.deepEqual([stopped.where, stopped.at, stopped.stack], ['runtime', 'OpenRA.Mods.Common.Traits.Mobile.Tick', 'OpenRA.World.Tick < worker-a1.js:3:14']);
+assert.deepEqual([stopped.screen, stopped.kind, stopped.map, stopped.faction, stopped.minutes], ['match', 'skirmish', 'twin-fords', 'russia', 0], 'the match it happened in, though it has just ended');
+assert.equal(calls.find((c) => c.name === 'match_ended').props.result, 'error');
 
 // Without a configured account nothing is sent.
 globalThis.__account.configured = false;

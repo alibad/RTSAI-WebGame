@@ -52,7 +52,8 @@ export default defineConfig({
   // One React for the game and the website's components.
   resolve: { alias: { "@site": site }, dedupe: ["react", "react-dom", "lucide-react"] },
   server: { fs: { allow: [__dirname, site] } },
-  // The static public build (tools/build-public.mjs) ships without source maps.
-  build: { target: "es2022", sourcemap: process.env.RTSAI_PUBLIC_BUILD !== "1" },
+  // The public build's maps are not linked from its scripts, so players never download them: error emails read them to
+  // name the source line (tools/error-maps.mjs trims them).
+  build: { target: "es2022", sourcemap: process.env.RTSAI_PUBLIC_BUILD === "1" ? "hidden" : true },
   worker: { format: "es" },
 });

@@ -28,6 +28,7 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { createSaveVersionCatalog, refreshSaveClients } from './save-version-catalog.mjs';
 import { publishedSiteInput, verifySiteInput } from './release-site-input.mjs';
+import { trimErrorMaps } from "./error-maps.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 import { releaseConfig as loadReleaseConfig } from "./release-config.mjs";
@@ -392,7 +393,7 @@ function buildPage(out, { rtBase, dataBase, profiles, gate, site }) {
     : { VITE_REQUIRE_SIGNIN: "", VITE_FIREBASE_API_KEY: "", VITE_FIREBASE_AUTH_DOMAIN: "", VITE_FIREBASE_PROJECT_ID: "", VITE_FIREBASE_APP_ID: "", VITE_FIREBASE_MEASUREMENT_ID: "" });
   fs.rmSync(out, { recursive: true, force: true });
   execSync(`npx vite build --outDir "${out}" --emptyOutDir${gate ? "" : " --mode nogate"} --logLevel warn`, { cwd: path.join(repo, "web"), stdio: "inherit", env });
-  for (const [rel, f] of walk(out)) if (rel.endsWith(".map")) fs.rmSync(f);
+  trimErrorMaps(out, gate);
   assertPageSources(site);
   say(`  ${gate ? "production" : "smoke"} page inputs captured: game ${site.webgame.slice(0, 7)}, website ${site.commit.slice(0, 7)}`);
 }

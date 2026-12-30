@@ -34,6 +34,7 @@ import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { verifySpriteBundle } from "./public-sprite-inputs.mjs";
 import { checkOutput, checkProfile, noticeText } from "./ea-gate.mjs";
+import { trimErrorMaps } from "./error-maps.mjs";
 
 const BROTLI = (quality, size) => ({ params: {
   [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: size } });
@@ -85,7 +86,7 @@ const dataFiles = profiles.flatMap(p => profileFiles(p.dir));
 const rtRoot = `rt-${hashOf(runtimeFiles)}/`;
 const dataRoot = `data-${hashOf(dataFiles)}/`;
 
-// 1. The page (the standalone game by default, no source maps), pointing at the hashed roots.
+// 1. The page (the standalone game by default, trimmed source maps), pointing at the hashed roots.
 // Never remove the checkout, a source directory, or a drive root through --out.
 const root = path.parse(out).root;
 const isAncestor = (parent, child) => { const rel = path.relative(parent, child); return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel)); };
@@ -110,6 +111,7 @@ if (!dataOnly) execSync(`npx vite build --outDir "${out}" --emptyOutDir${nogate 
   cwd: path.join(repo, "web"), stdio: "inherit",
   env: { ...process.env, VITE_DEFAULT_PROFILE: "public", VITE_GAME_MODES: profiles.map(p => p.id).join(","), RTSAI_PUBLIC_BUILD: "1", VITE_STATIC_BUILD: "1", VITE_RT_BASE: rtRoot, VITE_DATA_BASE: dataRoot, VITE_REQUIRE_SIGNIN: "1", VITE_SITE_ORIGIN: "https://rtsai.net", VITE_FIREBASE_EMULATORS: "", ...(appPage ? { ...appAccounts, VITE_REQUIRE_SIGNIN: "", VITE_SITE_ORIGIN: "" } : nogate ? noAccounts : {}) },
 });
+if (!dataOnly) trimErrorMaps(out, !nogate);
 
 // 2. Runtime and data at the paths the worker requests.
 const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); return to; };

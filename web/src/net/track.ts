@@ -49,10 +49,11 @@ function ga() {
   })();
 }
 
-export function track(name: GameEvent, props: Props = {}) {
+/** `forAnalytics` replaces the props in Google Analytics, for details only the team's own log should have. */
+export function track(name: GameEvent, props: Props = {}, forAnalytics = props) {
   if (!accountsConfigured) return;
   try {
-    if (storedChoiceAllows()) void ga().then(log => log?.(name, props)).catch(() => { /* analytics never breaks the game */ });
+    if (storedChoiceAllows()) void ga().then(log => log?.(name, forAnalytics)).catch(() => { /* analytics never breaks the game */ });
     // Only a signed-in player sends (siteApi returns without a user); a failed call is dropped.
     if (SERVER_EVENTS.has(name)) void siteApi("/api/event", { name, props }, true).catch(() => null);
   } catch { /* analytics never breaks the game */ }
