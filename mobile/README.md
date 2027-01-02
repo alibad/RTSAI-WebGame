@@ -43,7 +43,7 @@ cable with Developer Mode on (Settings > Privacy & Security).
 ```sh
 cd mobile
 flutter pub get
-open ios/Runner.xcworkspace     # Runner > Signing & Capabilities: pick your team, keep net.rtsai.rtsaiMobile or change it
+open ios/Runner.xcworkspace     # Runner > Signing & Capabilities: pick your team, the bundle id is net.rtsai.app (store/README.md)
 flutter run --release           # with the phone plugged in; --release matters, debug builds are much slower
 ```
 

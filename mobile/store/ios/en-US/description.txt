@@ -1,0 +1,10 @@
+RTS AI is a modern real-time strategy game. Build a base, run an economy and command armies of infantry, armour, aircraft and ships against the computer.
+
+- Thirteen modern factions, each with its own units, art and voices
+- Skirmish against AI opponents of several strengths
+- A story campaign of missions with briefings and radio calls
+- Controls made for touch: a command wheel for building and orders, drag to place buildings, tap and drag to command
+- Plays offline: the whole game is inside the app
+- Send feedback from any screen, with a screenshot attached for you
+
+RTS AI is built on the open-source OpenRA engine. Its source code is public under the GNU GPL version 3.
