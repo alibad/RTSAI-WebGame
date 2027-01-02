@@ -33,7 +33,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { verifySpriteBundle } from "./public-sprite-inputs.mjs";
-import { checkOutput, checkProfile, noticeText } from "./ea-gate.mjs";
+import { checkOutput, checkProfile, noticeText, originalMaps } from "./ea-gate.mjs";
 import { trimErrorMaps } from "./error-maps.mjs";
 
 const BROTLI = (quality, size) => ({ params: {
@@ -75,6 +75,11 @@ for (const profile of profiles) profile.ea = checkProfile(profile);
 // --project-art-only for isometric and the plain Classic build (mobile/README.md, "Bundling the game").
 if (appPage) for (const profile of profiles) if (profile.ea)
   throw new Error(`The phone app ships no original EA content, but ${profile.id} carries ${profile.ea.files} art files and ${profile.ea.audio.files} clips. Build its inputs with tools/public.py --project-art-only (isometric) and without the Classic restoration overlay.`);
+// Nor any map by Westwood Studios: the same reasoning as the art (owner's decision on the art, 2 Jan 2027).
+if (appPage) for (const profile of profiles) {
+  const maps = originalMaps(profile.dir);
+  if (maps.length) throw new Error(`The phone app ships no Westwood maps, but ${profile.id} carries ${maps.join(", ")}. Build its inputs with tools/public.py --no-original-maps.`);
+}
 const framework = path.join(data, "wasm-aot", "wwwroot", "_framework");
 for (const f of ["web-bundle.pack", "web-audio.pack", "web-audio.json", "web-art.pack", "web-art.json", "sprites/index.json", "wasm-aot/wwwroot/_framework/dotnet.js"])
   if (!fs.existsSync(path.join(data, f))) throw new Error(`missing ${path.join(data, f)}: run tools/public.ps1 and the public AOT publish first`);

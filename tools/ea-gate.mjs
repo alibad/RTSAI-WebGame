@@ -166,6 +166,15 @@ export function checkOutput(out, summary = null, classic = null) {
   for (const name of classicAllowed) if (!classicSeen.has(name)) throw new Error("Original-content gate: listed Classic sound is missing: " + name);
 }
 
+/** Titles of the maps by Westwood Studios in a profile's bundle. rtsai.net carries them; the phone app may not. */
+export function originalMaps(dir) {
+  const pack = fs.readFileSync(path.join(dir, "web-bundle.pack"));
+  return listPackEntries(pack).filter((e) => e.name.endsWith("/map.yaml")).flatMap((e) => {
+    const yaml = pack.subarray(e.offset, e.offset + e.length).toString("utf8");
+    return /^Author:.*Westwood/im.test(yaml) ? [yaml.match(/^Title: *(.*?)\s*$/m)?.[1] ?? e.name] : [];
+  });
+}
+
 /** The NOTICE file written at the static root when the build carries original content. */
 export function noticeText(summary, classic = null) {
   // No original content at all (the phone app): no EA claim.

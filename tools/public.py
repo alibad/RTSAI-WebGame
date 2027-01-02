@@ -27,6 +27,7 @@ def main():
     content.add_argument('--ea-art',type=Path,help='verified original-country art and voices (normal isometric build)')
     content.add_argument('--project-art-only',action='store_true',help='explicit isometric fallback with substitute country art; not the normal game content')
     ap.add_argument('--no-ea-audio',action='store_true',help='with --ea-art: original art only, no original unit voices or sounds')
+    ap.add_argument('--no-original-maps',action='store_true',help='leave out the maps by Westwood Studios (the phone app)')
     args=ap.parse_args(); inputs=args.inputs.resolve(); out=args.out.absolute()
     ea=args.ea_art.resolve() if args.ea_art else None
     if args.game_mode == 'isometric' and not ea and not args.project_art_only:
@@ -64,14 +65,21 @@ def main():
     runner=out/'bin/OpenRA.WebSim.Native-public/Release/net10.0/websim.dll'
     data=out/('data/public-classic' if args.game_mode=='classic' else 'data/public');scratch=out/'work/vfs-public'
     def run(*a): subprocess.run(['dotnet',str(runner),*map(str,a)],check=True,env={**os.environ,'OPENRA_AI_HOST':'0'})
-    run('pack','--engine',build_engine,'--mod',mod,'--out',data/'web-bundle.pack','--content',content,'--no-mix-database','--game-mode',args.game_mode,*(['--ea',ea] if ea else []))
+    pack_mod=mod
+    if args.no_original_maps:
+        # The packer takes every map in the mod, so pack a private copy without them; the frozen input stays as it is.
+        pack_mod=out/'work/mod'
+        original={p.parent for p in (mod/'mods').rglob('map.yaml') if re.search(r'^Author:.*Westwood',p.read_text(encoding='utf-8'),re.M|re.I)}
+        shutil.copytree(mod,pack_mod,ignore=lambda d,names:[n for n in names if Path(d)/n in original])
+        print('left out original maps: '+', '.join(sorted({p.name for p in original})))
+    run('pack','--engine',build_engine,'--mod',pack_mod,'--out',data/'web-bundle.pack','--content',content,'--no-mix-database','--game-mode',args.game_mode,*(['--ea',ea] if ea else []))
     run('unpack','--pack',data/'web-bundle.pack','--root',scratch)
     run('bake','--root',scratch,'--maps',args.maps,'--out',data/'sprites')
     shutil.copy2(inputs/'build-inputs.json',data/'build-inputs.json')
     if ea: shutil.copy2(ea/'EA-INPUTS.json',data/'ea-inputs.json')
     (data/'content-profile.json').write_text(json.dumps({'schema':1,'gameMode':args.game_mode,
         'variant':'original-countries' if ea else 'project-art-only',
-        'originalCountryArt':bool(ea),'originalCountryVoices':bool(ea and not args.no_ea_audio),
+        'originalCountryArt':bool(ea),'originalCountryVoices':bool(ea and not args.no_ea_audio),'originalMaps':not args.no_original_maps,
         'modSource':expected['inputs']['mod']},indent=2)+'\n')
     print(f'Public pack/bake ready: {data}; publish browser runtime separately using the same props and private engine copy.')
 

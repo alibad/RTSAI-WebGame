@@ -52,15 +52,19 @@ flutter run --release           # with the phone plugged in; --release matters, 
 The app carries no original EA (Westwood) art, voices or sounds (owner, 2 January 2027). EA's modding guidelines allow
 them only in free, non-commercial builds, and an App Store app is neither. The web game on rtsai.net keeps them. The
 app's data is the standalone game: the project's own art and sound, with the nine original countries drawn in stand-in
-art. `build-public.mjs --app` refuses data that carries any original file, and the app's page shows no EA notice.
+art. The maps by Westwood Studios stay out for the same reason (`--no-original-maps`). `build-public.mjs --app` refuses
+data that carries any original file or map, and the app's page shows no EA notice.
 
 ```sh
-python tools/public.py --inputs .inputs --out build/app-inputs --project-art-only       # isometric, stand-in art
-python tools/public.py --inputs .inputs --out build/app-inputs --game-mode classic      # Classic, stand-ins (no restoration overlay)
+python tools/public.py --inputs .inputs --out build/app-inputs --project-art-only --no-original-maps   # isometric, stand-in art
 # then the AOT runtime into build/app-inputs/data/public/wasm-aot, as for the public build (docs/DEPLOY-PUBLIC.md)
 node tools/build-public.mjs --app --data build/app-inputs/data/public --out build/mobile-web
 node mobile/tools/stage-game.mjs --from build/mobile-web       # copies it into mobile/game/ (ignored by Git)
 ```
+
+Classic is not in the app: the phone menu has no way to open it. To add it, build it into its own folder
+(`public.py --game-mode classic --no-original-maps --out build/app-inputs-classic`; an existing folder is refused) and
+pass `--classic-data build/app-inputs-classic/data/public-classic`.
 
 `--app` keeps accounts (feedback works, signed out too) and calls the website's APIs through the app's local server.
 `--nogate` builds have no accounts, multiplayer or feedback; never deploy either.

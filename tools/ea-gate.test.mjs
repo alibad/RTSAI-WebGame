@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import crypto from "node:crypto";
-import { checkOutput, checkProfile, CLIP_MAX_BYTES, EA_NOTICE, listPackEntries, noticeText } from "./ea-gate.mjs";
+import { checkOutput, checkProfile, CLIP_MAX_BYTES, EA_NOTICE, listPackEntries, noticeText, originalMaps } from "./ea-gate.mjs";
 
 function pack(entries) {
   const header = Buffer.alloc(12); header.write("ORAPACK1"); header.writeInt32LE(entries.length, 8);
@@ -29,6 +29,12 @@ test('native Classic accepts hashed terrain and unit clips, without archives', (
   const p = fixture('public-classic', [[prefix+'ea-content.json',manifest],[prefix+'temperat/s01.tem',tile]], [], [[prefix+'sounds/cannon.aud',clip]]);
   try { const result=checkProfile(p); assert.equal(result.files,1); assert.equal(result.audio.files,1); }
   finally { fs.rmSync(p.dir,{recursive:true,force:true}); }
+});
+
+test("originalMaps names the maps by Westwood Studios and no others", () => {
+  const p = fixture("public", [["mods/rtsai/standalone/maps/a/map.yaml", "Title: Tsunami\r\nAuthor: Westwood Studios\r\n"],
+    ["mods/rtsai/standalone/maps/b/map.yaml", "Title: Twin Fords\nAuthor: RTS AI\n"]]);
+  try { assert.deepEqual(originalMaps(p.dir), ["Tsunami"]); } finally { fs.rmSync(p.dir, { recursive: true, force: true }); }
 });
 
 test('native Classic rejects an altered asset and music from a non-unit package', () => {
