@@ -33,7 +33,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { verifySpriteBundle } from "./public-sprite-inputs.mjs";
-import { checkOutput, checkProfile, noticeText, originalMaps } from "./ea-gate.mjs";
+import { checkOutput, checkProfile, listPackEntries, noticeText, originalMaps } from "./ea-gate.mjs";
 import { trimErrorMaps } from "./error-maps.mjs";
 
 const BROTLI = (quality, size) => ({ params: {
@@ -80,6 +80,42 @@ if (appPage) for (const profile of profiles) {
   const maps = originalMaps(profile.dir);
   if (maps.length) throw new Error(`The phone app ships no Westwood maps, but ${profile.id} carries ${maps.join(", ")}. Build its inputs with tools/public.py --no-original-maps.`);
 }
+// The app also renames Red Alert's own characters and inventions (web/src/app-names.json; coordinator's pick, 2 Jan
+// 2027) in its data's text files (map rules and scripts, mission text); the page renames the campaign story itself.
+// The renamed bundle is written next to the build and stands in for the profile's web-bundle.pack below.
+const bundleOf = new Map();
+if (appPage) {
+  const names = JSON.parse(fs.readFileSync(path.join(repo, "web/src/app-names.json"), "utf8"));
+  const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rules = names.renames.map((r) => [new RegExp(`\\b${escape(r.from)}\\b`, "g"), r.to]);
+  const TEXT = /\.(ya?ml|lua|json|ftl|txt|md)$/i;
+  const work = path.resolve(out, "..", path.basename(out) + "-app-data");
+  for (const profile of profiles) {
+    const pack = fs.readFileSync(path.join(profile.dir, "web-bundle.pack"));
+    const parts = [Buffer.from("ORAPACK1"), Buffer.alloc(4)];
+    parts[1].writeInt32LE(0);
+    let count = 0, changed = 0;
+    for (const e of listPackEntries(pack)) {
+      let body = pack.subarray(e.offset, e.offset + e.length);
+      if (TEXT.test(e.name)) {
+        const text = body.toString("utf8");
+        let next = text;
+        for (const [from, to] of rules) next = next.replace(from, to);
+        if (next !== text) { body = Buffer.from(next, "utf8"); changed++; }
+      }
+      const name = Buffer.from(e.name, "utf8"), head = Buffer.alloc(2), size = Buffer.alloc(4);
+      head.writeUInt16LE(name.length); size.writeInt32LE(body.length);
+      parts.push(head, name, size, body); count++;
+    }
+    parts[1].writeInt32LE(count);
+    const file = path.join(work, profile.id, "web-bundle.pack");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.concat(parts));
+    listPackEntries(fs.readFileSync(file));
+    bundleOf.set(profile.dir, file);
+    console.log(`app names: ${changed} text files renamed in ${profile.id}`);
+  }
+}
 const framework = path.join(data, "wasm-aot", "wwwroot", "_framework");
 for (const f of ["web-bundle.pack", "web-audio.pack", "web-audio.json", "web-art.pack", "web-art.json", "sprites/index.json", "wasm-aot/wwwroot/_framework/dotnet.js"])
   if (!fs.existsSync(path.join(data, f))) throw new Error(`missing ${path.join(data, f)}: run tools/public.ps1 and the public AOT publish first`);
@@ -91,7 +127,7 @@ const hashOf = (files) => {
   return h.digest("hex").slice(0, 12);
 };
 const runtimeFiles = list(framework);
-const profileFiles = (data) => [...["web-bundle.pack", "web-audio.pack", "web-audio.json", "web-art.pack", "web-art.json"].map((f) => path.join(data, f)), ...list(path.join(data, "sprites"))];
+const profileFiles = (data) => [...["web-bundle.pack", "web-audio.pack", "web-audio.json", "web-art.pack", "web-art.json"].map((f) => (f === "web-bundle.pack" && bundleOf.get(data)) || path.join(data, f)), ...list(path.join(data, "sprites"))];
 const dataFiles = profiles.flatMap(p => profileFiles(p.dir));
 const rtRoot = `rt-${hashOf(runtimeFiles)}/`;
 const dataRoot = `data-${hashOf(dataFiles)}/`;
@@ -129,7 +165,7 @@ const precompress = [];
 for (const profile of profiles) {
   for (const f of runtimeFiles) precompress.push(copy(f, path.join(out, rtRoot, profile.id, "aot", "_framework", path.basename(f))));
   for (const f of profileFiles(profile.dir)) {
-    const rel = path.relative(profile.dir, f);
+    const rel = f === bundleOf.get(profile.dir) ? "web-bundle.pack" : path.relative(profile.dir, f);
     if (/web-audio\.(pack|json)$/.test(f)) continue;
     const to = copy(f, path.join(out, dataRoot, profile.id, rel));
     if (!/web-art\.pack$/.test(f)) precompress.push(to);

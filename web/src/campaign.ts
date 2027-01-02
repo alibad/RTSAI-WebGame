@@ -3,6 +3,7 @@
 // (radio.ts) share. Portraits, films and radio voices live on the CDN under VITE_CAMPAIGN_BASE and load only when shown.
 
 import story from "./campaign-story";
+import { APP_PROVENANCE, renameDeep } from "./app-names";
 
 /** When a radio call plays: at the start, after so many seconds of game time, when objective N completes, when the
  * mission's event with that id fires (ui.mission.events: an alarm, reinforcements, the lights coming on), or at the end. */
@@ -34,7 +35,8 @@ export interface CampaignStory {
 /** The CDN folder holding campaign/index.json, films, portraits and radio voices; unset in local builds. */
 export const CAMPAIGN_BASE = (import.meta.env.VITE_CAMPAIGN_BASE as string | undefined)?.replace(/\/?$/, "/") ?? null;
 
-export const campaign: CampaignStory = story;
+// The phone app renames Red Alert's characters and inventions (app-names.json); rtsai.net keeps the story as written.
+export const campaign: CampaignStory = import.meta.env.VITE_NO_ORIGINALS === "1" ? { ...renameDeep(story as CampaignStory), provenance: APP_PROVENANCE } : story;
 
 /** A file under the campaign CDN folder, or null without one. */
 export const campaignAsset = (path: string) => (CAMPAIGN_BASE ? CAMPAIGN_BASE + path.replace(/^\//, "") : null);

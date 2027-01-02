@@ -1,0 +1,34 @@
+{
+  "$comment": "The phone app's names for Red Alert's own characters and inventions (coordinator's pick, 2 Jan 2027: rename in the app only, rtsai.net keeps the story). Applied in order, whole words, to the campaign story (campaign.ts) and to the text files of the app's game data (tools/build-public.mjs --app). To swap a name, change its 'to' and rebuild the app.",
+  "provenance": "Original RTS AI narrative: an alternate-history story in 1953 and 2026. Every line of dialogue is new.",
+  "renames": [
+    {
+      "from": "The Red Alert war",
+      "to": "The Long War"
+    },
+    {
+      "from": "the Red Alert century",
+      "to": "the Long War century"
+    },
+    {
+      "from": "the original Red Alert mission",
+      "to": "an earlier mission"
+    },
+    {
+      "from": "Chronosphere",
+      "to": "Meridian Engine"
+    },
+    {
+      "from": "an Iron Curtain",
+      "to": "a Bastion Field"
+    },
+    {
+      "from": "Iron Curtain",
+      "to": "Bastion Field"
+    },
+    {
+      "from": "Tanya",
+      "to": "Nadia"
+    }
+  ]
+}
