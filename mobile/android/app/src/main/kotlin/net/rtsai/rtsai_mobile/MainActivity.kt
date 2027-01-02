@@ -10,6 +10,9 @@ import android.os.Handler
 import android.os.Looper
 import android.system.Os
 import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -61,14 +64,21 @@ class MainActivity : FlutterActivity() {
 
     /** The whole screen as the player sees it, for the feedback report. */
     private fun screenshot(result: MethodChannel.Result) {
-        val view = window.decorView
+        // Flutter draws the game and the app's controls on a surface of its own; a copy of the window has a hole there.
+        val view = surfaceIn(window.decorView) ?: return result.success(null)
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        PixelCopy.request(window, bitmap, { status ->
+        PixelCopy.request(view, bitmap, { status ->
             if (status != PixelCopy.SUCCESS) return@request result.success(null)
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
             result.success(out.toByteArray())
         }, Handler(Looper.getMainLooper()))
+    }
+
+    private fun surfaceIn(view: View): SurfaceView? = when (view) {
+        is SurfaceView -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { surfaceIn(view.getChildAt(it)) }
+        else -> null
     }
 
     private fun askMicrophone(result: MethodChannel.Result) {

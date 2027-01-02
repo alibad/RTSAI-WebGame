@@ -83,7 +83,13 @@ class _MenuLayerState extends State<MenuLayer> {
         MenuScreen.campaign => CampaignScreen(data: d, previews: widget.previews, run: widget.run, back: () => setState(() => _screen = MenuScreen.home)),
       };
     }
-    return ColoredBox(
+    // Android's Back button goes back one screen, and leaves the app only from the home screen.
+    return PopScope(
+      canPop: _screen == MenuScreen.home && _panel.isEmpty,
+      onPopInvokedWithResult: (left, _) {
+        if (!left) setState(() => _panel.isNotEmpty ? _panel = '' : _screen = MenuScreen.home);
+      },
+      child: ColoredBox(
       color: _ink,
       child: Stack(fit: StackFit.expand, children: [
         if (widget.backdrop != null)
@@ -113,7 +119,7 @@ class _MenuLayerState extends State<MenuLayer> {
           ),
         if (_panel == 'settings') SettingsPanel(prefs: widget.prefs, run: widget.run, onClose: () => setState(() => _panel = '')),
       ]),
-    );
+    ));
   }
 }
 

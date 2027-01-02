@@ -243,6 +243,21 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final s = _last;
+    final screen = _screen(context, s);
+    if (!widget.standalone) return screen;
+    return PopScope(canPop: !_game.playing && !_game.decided && !_game.feedback, onPopInvokedWithResult: (left, _) => left ? null : _back(), child: screen);
+  }
+
+  /// Android's Back button in the game: closes the feedback form, or pauses and resumes; it never drops a match.
+  void _back() {
+    if (_game.feedback) {
+      _web.runJavaScript("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    } else if (_game.playing) {
+      _send({'do': 'pause'});
+    }
+  }
+
+  Widget _screen(BuildContext context, Map<String, dynamic>? s) {
     return Scaffold(
       backgroundColor: const Color(0xFF000000),
       body: Stack(children: [
