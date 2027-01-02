@@ -97,7 +97,7 @@ export function MainMenu({ onFirstBattle, onSkirmish, onCampaign, onSimulator, o
           <MenuCard wide title="Battle simulator" text="Any map, any forces: drop them in, command one side against the AI." icon={<Crosshair size={20} />} onClick={onSimulator} />
           <MenuCard wide title="Map editor" text="Open, paint and build maps, make random ones, or turn any real place into a battlefield." icon={<MapIcon size={20} />} onClick={onEditor} />
         </div>
-        <p data-testid="ea-notice" className="menu-notice">{EA_NOTICE}</p>
+        {EA_NOTICE && <p data-testid="ea-notice" className="menu-notice">{EA_NOTICE}</p>}
         <div className="menu-notice"><ContentStatus /><a href="credits.html" target="_blank" rel="noopener">Credits &amp; licenses</a> · <a href={SOURCE_URL} target="_blank" rel="noopener">Source code</a></div>
       </main>
     </div>

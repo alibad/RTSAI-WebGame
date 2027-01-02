@@ -314,7 +314,7 @@ export function Missions({ game }: { game: Game }) {
               <details key={mission.id} className="cp-original"><summary>Original mission briefing and background</summary><p>{mission.briefing}</p></details>
               <p className="scr-fine">{mission.adaptation} Original fictional story. Campaign arcs connect perspectives and exercises; they do not transfer armies or resources between missions.</p>
             </>}
-            <p data-testid="ea-notice" className="scr-notice">{EA_NOTICE}</p>
+            {EA_NOTICE && <p data-testid="ea-notice" className="scr-notice">{EA_NOTICE}</p>}
           </div>
 
           {mission ? <div className="scr-command cp-command">

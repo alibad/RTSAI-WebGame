@@ -70,6 +70,11 @@ for (const profile of profiles) profile.bundle = verifySpriteBundle(profile);
 // Original content: only allowlisted art under web/ea and listed voice/sound clips under web/ea/audio (audio pack), each in
 // ea-content.json, isometric only; never archives, music, video or anything unlisted.
 for (const profile of profiles) profile.ea = checkProfile(profile);
+// The phone app is headed for the App Store, which is commercial: EA's modding guidelines (free, non-commercial) don't
+// cover it, so it carries no original art or sound at all (owner, 2 Jan 2027). Its inputs: tools/public.py
+// --project-art-only for isometric and the plain Classic build (mobile/README.md, "Bundling the game").
+if (appPage) for (const profile of profiles) if (profile.ea)
+  throw new Error(`The phone app ships no original EA content, but ${profile.id} carries ${profile.ea.files} art files and ${profile.ea.audio.files} clips. Build its inputs with tools/public.py --project-art-only (isometric) and without the Classic restoration overlay.`);
 const framework = path.join(data, "wasm-aot", "wwwroot", "_framework");
 for (const f of ["web-bundle.pack", "web-audio.pack", "web-audio.json", "web-art.pack", "web-art.json", "sprites/index.json", "wasm-aot/wwwroot/_framework/dotnet.js"])
   if (!fs.existsSync(path.join(data, f))) throw new Error(`missing ${path.join(data, f)}: run tools/public.ps1 and the public AOT publish first`);
@@ -109,7 +114,7 @@ const appAccounts = Object.fromEntries(["VITE_FIREBASE_API_KEY", "VITE_FIREBASE_
 const noAccounts = { VITE_REQUIRE_SIGNIN: "", VITE_FIREBASE_API_KEY: "", VITE_FIREBASE_AUTH_DOMAIN: "", VITE_FIREBASE_PROJECT_ID: "", VITE_FIREBASE_APP_ID: "", VITE_FIREBASE_MEASUREMENT_ID: "" };
 if (!dataOnly) execSync(`npx vite build --outDir "${out}" --emptyOutDir${nogate ? " --mode nogate" : ""}`, {
   cwd: path.join(repo, "web"), stdio: "inherit",
-  env: { ...process.env, VITE_DEFAULT_PROFILE: "public", VITE_GAME_MODES: profiles.map(p => p.id).join(","), RTSAI_PUBLIC_BUILD: "1", VITE_STATIC_BUILD: "1", VITE_RT_BASE: rtRoot, VITE_DATA_BASE: dataRoot, VITE_REQUIRE_SIGNIN: "1", VITE_SITE_ORIGIN: "https://rtsai.net", VITE_FIREBASE_EMULATORS: "", ...(appPage ? { ...appAccounts, VITE_REQUIRE_SIGNIN: "", VITE_SITE_ORIGIN: "" } : nogate ? noAccounts : {}) },
+  env: { ...process.env, VITE_DEFAULT_PROFILE: "public", VITE_GAME_MODES: profiles.map(p => p.id).join(","), RTSAI_PUBLIC_BUILD: "1", VITE_STATIC_BUILD: "1", VITE_RT_BASE: rtRoot, VITE_DATA_BASE: dataRoot, VITE_REQUIRE_SIGNIN: "1", VITE_SITE_ORIGIN: "https://rtsai.net", VITE_FIREBASE_EMULATORS: "", ...(appPage ? { ...appAccounts, VITE_REQUIRE_SIGNIN: "", VITE_SITE_ORIGIN: "", VITE_NO_ORIGINALS: "1" } : nogate ? noAccounts : {}) },
 });
 if (!dataOnly) trimErrorMaps(out, !nogate);
 

@@ -257,7 +257,7 @@ export function Setup({ game, utilities }: { game: Game; utilities: ReactNode })
 
         </section>
 
-        <p data-testid="ea-notice" className="scr-notice sk-notice">{EA_NOTICE}</p>
+        {EA_NOTICE && <p data-testid="ea-notice" className="scr-notice sk-notice">{EA_NOTICE}</p>}
 
       </main>
       <footer className="sk-footer" aria-label="Match actions">

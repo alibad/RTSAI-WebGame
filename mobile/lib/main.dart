@@ -216,7 +216,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ]),
           const SizedBox(height: 6),
-          const Text('The test plays a skirmish, the original-art battle and the 200-unit battle, one minute each. '
+          const Text('The test plays a skirmish, the original-countries battle and the 200-unit battle, one minute each. '
               'Keep the phone plugged in or note the battery, and leave it on the table.'),
           if (_lastRun != null) ...[const SizedBox(height: 20), _RunCard(_lastRun!)],
         ]),

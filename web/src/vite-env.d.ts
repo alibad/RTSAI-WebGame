@@ -30,4 +30,6 @@ interface ImportMetaEnv {
   readonly VITE_SITE_ORIGIN?: string;
   /** This repository's commit the page was built from (vite.config.ts); "" when Git is not available. */
   readonly VITE_GAME_COMMIT?: string;
+  /** "1" in the phone app's page: no original EA art or sound in its data, so no EA notice. */
+  readonly VITE_NO_ORIGINALS?: string;
 }

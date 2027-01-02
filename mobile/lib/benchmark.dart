@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// The scenarios the benchmark plays, from the repository's scenarios/ (copied into assets/scenarios/):
-/// a 1v1 skirmish against the normal bot, the original-art battle, and the 200-unit battle as the stress case.
+/// a 1v1 skirmish against the normal bot, the original-countries battle, and the 200-unit battle as the stress case.
 const allScenarios = ['skirmish-public', 'battle-originals', 'battle-200'];
 
 /// One scenario alone (`--dart-define=RTSAI_SCENARIO=battle-200`): WebAssembly memory never shrinks, so in a run of all
