@@ -38,6 +38,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // The game (an install-time asset pack: with it inside, the app is over Google Play's 200 MB limit). Its files stay
+    // uncompressed in the package, so they can be read in place by byte range (MainActivity.kt); most are packed already.
+    assetPacks += ":game"
+    androidResources {
+        noCompress += listOf("wav", "png", "wasm", "bin", "json", "svg", "js", "ogg", "webp", "vtt", "mp4", "html", "dat", "css", "pack", "aud", "ico", "txt", "md", "webmanifest", "_headers", "NOTICE")
+    }
+
     signingConfigs {
         if (keyProperties.containsKey("storeFile")) create("upload") {
             storeFile = file(keyProperties.getProperty("storeFile"))

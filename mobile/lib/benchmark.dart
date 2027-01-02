@@ -36,6 +36,13 @@ Future<Uint8List?> screenshot() async {
   }
 }
 
+/// Android asks the player for the microphone here, before the page may have it; iOS asks by itself.
+Future<bool> allowMicrophone() async => !Platform.isAndroid || (await _device.invokeMethod<bool>('microphone') ?? false);
+
+/// Android's file picker for the page's "attach" button (iOS's web view has its own).
+Future<List<String>> pickFiles(List<String> types, {required bool many}) async =>
+    await _device.invokeListMethod<String>('files', {'types': types.where((t) => t.contains('/')).toList(), 'many': many}) ?? const [];
+
 /// The phone's model, memory, thermal state and this app's own footprint (iOS; empty elsewhere).
 Future<Map<String, dynamic>> deviceInfo() async {
   try {

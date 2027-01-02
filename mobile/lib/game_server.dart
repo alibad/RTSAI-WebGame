@@ -3,7 +3,10 @@
 // bundle and sprite sheets), byte ranges (the audio pack is read by range), and a content type per extension.
 // 127.0.0.1 is a secure context, so the page can be cross-origin isolated (SharedArrayBuffer) as on rtsai.net/play.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:flutter/services.dart';
 
 class HeaderRule {
   HeaderRule(this.pattern, this.headers);
@@ -73,11 +76,32 @@ String mimeFor(String path) {
   return (start, end);
 }
 
-class GameServer {
-  GameServer(this.root);
+/// Where one of the game's files lies: a stretch of a file on disk.
+typedef GameFile = ({File file, int start, int length});
 
-  /// The folder holding the built game (index.html, _headers, rt-*/, data-*/).
-  final Directory root;
+/// Finds a file of the game by its path ("/index.html"); null when there is none.
+typedef GameFiles = Future<GameFile?> Function(String path);
+
+GameFiles folderFiles(Directory root) => (path) async {
+      final file = File('${root.path}$path');
+      return await file.exists() ? (file: file, start: 0, length: await file.length()) : null;
+    };
+
+const _assets = MethodChannel('rtsai/assets');
+
+/// Android keeps the game inside the installed package (the install-time asset pack, android/game), uncompressed, so
+/// its files are read in place instead of being copied out (MainActivity.kt says where each one starts).
+Future<GameFile?> androidFiles(String path) async {
+  final at = await _assets.invokeMapMethod<String, Object>('locate', {'path': 'game$path'});
+  return at == null ? null : (file: File(at['file']! as String), start: at['start']! as int, length: at['length']! as int);
+}
+
+class GameServer {
+  GameServer(Directory root) : files = folderFiles(root);
+  GameServer.from(this.files);
+
+  /// The built game (index.html, _headers, rt-*/, data-*/).
+  final GameFiles files;
   HttpServer? _server;
   List<HeaderRule> _rules = const [];
   int bytesSent = 0;
@@ -91,8 +115,8 @@ class GameServer {
 
   Future<Uri> start({int port = homePort}) async {
     if (_server != null) return origin;
-    final headerFile = File('${root.path}/_headers');
-    _rules = headerFile.existsSync() ? parseHeaderRules(await headerFile.readAsString()) : _defaultRules;
+    final headers = await files('/_headers');
+    _rules = headers == null ? _defaultRules : parseHeaderRules(await utf8.decodeStream(headers.file.openRead(headers.start, headers.start + headers.length)));
     try {
       _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
     } on SocketException {
@@ -163,12 +187,12 @@ class GameServer {
         res.statusCode = HttpStatus.forbidden;
         return;
       }
-      final file = File('${root.path}$path');
-      if (!await file.exists()) {
+      final found = await files(path);
+      if (found == null) {
         res.statusCode = HttpStatus.notFound;
         return;
       }
-      final length = await file.length();
+      final length = found.length;
       res.headers.set(HttpHeaders.contentTypeHeader, mimeFor(path));
       res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
       headersFor(_rules, path).forEach(res.headers.set);
@@ -187,7 +211,7 @@ class GameServer {
       requests++;
       if (req.method == 'HEAD' || length == 0) return;
       bytesSent += end - start + 1;
-      await res.addStream(file.openRead(start, end + 1));
+      await res.addStream(found.file.openRead(found.start + start, found.start + end + 1));
     } catch (_) {
       if (res.statusCode == HttpStatus.ok) res.statusCode = HttpStatus.internalServerError;
     } finally {

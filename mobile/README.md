@@ -63,6 +63,7 @@ python tools/public.py --inputs .inputs --out build/app-inputs --project-art-onl
 # then the AOT runtime into build/app-inputs/data/public/wasm-aot, as for the public build (docs/DEPLOY-PUBLIC.md)
 node tools/build-public.mjs --app --data build/app-inputs/data/public --out build/mobile-web
 node mobile/tools/stage-game.mjs --from build/mobile-web       # copies it into mobile/game/ (ignored by Git)
+node mobile/tools/stage-game.mjs --from build/mobile-web --android   # or into Android's install-time asset pack (android/game), for flutter build appbundle
 ```
 
 Classic is not in the app: the phone menu has no way to open it. To add it, build it into its own folder

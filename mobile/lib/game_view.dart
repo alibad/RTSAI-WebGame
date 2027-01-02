@@ -16,7 +16,7 @@ import 'menu/menu_data.dart';
 import 'menu/menus.dart';
 
 class GameView extends StatefulWidget {
-  const GameView({super.key, required this.url, required this.sourceLabel, this.benchmark = false, this.onTests});
+  const GameView({super.key, required this.url, required this.sourceLabel, this.benchmark = false, this.standalone = false, this.onTests});
 
   /// Play mode draws the app's own controls (lib/hud) and hides the web HUD; the benchmark leaves the page as it is.
   bool get mobileUi => !benchmark;
@@ -25,10 +25,11 @@ class GameView extends StatefulWidget {
   final String sourceLabel;
   final bool benchmark;
 
-  /// Set when the game is the app's first screen (lib/main.dart): the app's menus link to the speed test with it, and
-  /// there is no close button, as there is nothing behind the game to go back to.
+  /// The game is the app's first screen (lib/main.dart): no close button, as there is nothing behind it to go back to.
+  final bool standalone;
+
+  /// The menus' link to the test page, in test builds.
   final VoidCallback? onTests;
-  bool get standalone => onTests != null;
 
   @override
   State<GameView> createState() => _GameViewState();
@@ -69,7 +70,8 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
     _web = WebViewController.fromPlatformCreationParams(
       params,
       // The page asks for the microphone for a voice note in its feedback; the phone still asks the player itself.
-      onPermissionRequest: (r) => r.types.every((t) => t == WebViewPermissionResourceType.microphone) ? r.grant() : r.deny(),
+      onPermissionRequest: (r) async =>
+          r.types.every((t) => t == WebViewPermissionResourceType.microphone) && await allowMicrophone() ? r.grant() : r.deny(),
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFF000000))
@@ -87,7 +89,10 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
       ));
     final platform = _web.platform;
     if (platform is WebKitWebViewController) platform.setInspectable(true); // Safari > Develop on a Mac can attach
-    if (platform is AndroidWebViewController) platform.setMediaPlaybackRequiresUserGesture(false);
+    if (platform is AndroidWebViewController) {
+      platform.setMediaPlaybackRequiresUserGesture(false);
+      platform.setOnShowFileSelector((p) => pickFiles(p.acceptTypes, many: p.mode == FileSelectorMode.openMultiple));
+    }
     _web.loadRequest(widget.url);
 
     if (_run != null) {

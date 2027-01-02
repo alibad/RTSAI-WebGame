@@ -49,3 +49,4 @@ app.*.map.json
 
 # The bundled game (tools/stage-game.mjs): built output, never committed
 /game/
+/android/game/src/

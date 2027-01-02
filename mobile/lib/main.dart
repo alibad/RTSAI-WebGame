@@ -41,6 +41,7 @@ const bundledArt = '192';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (autotest.isEmpty && ((await deviceInfo())['scenario'] as String? ?? '').isNotEmpty) autotest = 'bundled';
+  if (Platform.isAndroid) _inPackage = await androidFiles('/index.html') != null;
   runApp(const RtsaiTestApp());
 }
 
@@ -77,7 +78,7 @@ class _GameLauncherState extends State<GameLauncher> {
   void initState() {
     super.initState();
     () async {
-      final origin = await GameServer(bundledGame()!).start();
+      final origin = await bundledGame()!.start();
       final target = withGc(origin.replace(queryParameters: {'profile': 'public', 'runtime': 'aot', 'private': '0'}), 'bundled', bundled: true);
       if (mounted) setState(() => _target = target);
     }();
@@ -90,8 +91,9 @@ class _GameLauncherState extends State<GameLauncher> {
     return GameView(
       url: t.$1,
       sourceLabel: t.$2,
+      standalone: true,
       // The test page replaces the game rather than opening over it: two games at once would not fit in memory.
-      onTests: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage())),
+      onTests: !_testPage ? null : () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage())),
     );
   }
 }
@@ -100,11 +102,19 @@ enum Source { live, bundled, custom }
 
 /// Where Flutter puts bundled assets inside the iOS app: Runner.app/Frameworks/App.framework/flutter_assets. Read
 /// from disk there, the game's files stream with byte ranges instead of being loaded whole into memory.
-Directory? bundledGame() {
+/// On Android they stay inside the installed package ([androidFiles]).
+GameServer? bundledGame() {
+  if (Platform.isAndroid) return _inPackage ? GameServer.from(androidFiles) : null;
   if (!Platform.isIOS) return null;
   final dir = Directory('${File(Platform.resolvedExecutable).parent.path}/Frameworks/App.framework/flutter_assets/game');
-  return File('${dir.path}/index.html').existsSync() ? dir : null;
+  return File('${dir.path}/index.html').existsSync() ? GameServer(dir) : null;
 }
+
+bool _inPackage = false;
+
+/// The menu's way to the test page (sources, speed test): in test builds only
+/// (`--dart-define=RTSAI_TESTS=true`), not for the store's players.
+const _testPage = bool.fromEnvironment('RTSAI_TESTS');
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -119,7 +129,7 @@ class _HomePageState extends State<HomePage> {
   Map<String, dynamic> _device = {};
   BenchmarkRun? _lastRun;
   GameServer? _server;
-  final Directory? _bundle = bundledGame();
+  final GameServer? _bundle = bundledGame();
 
   @override
   void initState() {
@@ -149,7 +159,7 @@ class _HomePageState extends State<HomePage> {
       case Source.live:
         return (Uri.parse('https://rtsai.net/play/'), 'live rtsai.net/play');
       case Source.bundled:
-        _server ??= GameServer(_bundle!);
+        _server ??= _bundle!;
         final origin = await _server!.start();
         return (origin.replace(queryParameters: {'profile': 'public', 'runtime': 'aot', 'private': '0'}), 'bundled');
       case Source.custom:
