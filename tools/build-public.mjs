@@ -212,6 +212,13 @@ const eaSummary = profiles.find((p) => p.ea)?.ea ?? null;
 const classicEaSummary = profiles.find(p => p.id === "public-classic")?.ea ?? null;
 fs.writeFileSync(path.join(out, "NOTICE"), noticeText(eaSummary, classicEaSummary));
 checkOutput(out, eaSummary, classicEaSummary);
+// The app's credits page drops the section about original content it doesn't carry.
+if (appPage) {
+  const credits = path.join(out, "credits.html"), html = fs.readFileSync(credits, "utf8");
+  const own = html.replace(/\s*<h2>Original Command &amp; Conquer content<\/h2>\s*<p>[\s\S]*?<\/p>/, "");
+  if (own === html) throw new Error("credits.html lost its original-content section: update the app's credits step");
+  fs.writeFileSync(credits, own);
+}
 
 // 6. What was built: sizes on disk (raw) and over the wire (as stored: brotli, or raw for the range-read packs).
 const files = [];

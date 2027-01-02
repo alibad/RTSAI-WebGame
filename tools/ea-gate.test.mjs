@@ -137,4 +137,5 @@ test("the output tree may carry only the listed clips as original audio, and NOT
   assert.match(notice, /unit voices and sounds/);
   assert.match(notice, /No C&C music/);
   assert.match(notice, /3 original unit voice and sound clips/);
+  assert.doesNotMatch(noticeText(null), /EA has not endorsed|guidelines|are used/);
 });

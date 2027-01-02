@@ -168,6 +168,10 @@ export function checkOutput(out, summary = null, classic = null) {
 
 /** The NOTICE file written at the static root when the build carries original content. */
 export function noticeText(summary, classic = null) {
+  // No original content at all (the phone app): no EA claim.
+  if (!summary && !classic) return ["RTS AI — notices", "",
+    "This build carries no original Command & Conquer art, voices, sounds, music or video.", "",
+    "The engine is OpenRA (GPLv3). Game rules, project art and audio belong to their authors.", ""].join("\n");
   const clips = summary?.audio?.files ? ` and ${summary.audio.files} original unit voice and sound clips (${(summary.audio.bytes / 1048576).toFixed(1)} MB)` : "";
   return [
     "RTS AI — notices",
