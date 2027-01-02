@@ -40,6 +40,27 @@ class ProductionQueue {
   bool get buildsStructures => items.isNotEmpty && items.every((i) => i.isBuilding);
 }
 
+/// The selected units or buildings of one type. The rest is for a building: what it makes and can be told.
+class Selected {
+  Selected(Map m)
+      : type = m['type'] as String,
+        label = m['label'] as String,
+        n = (m['n'] as num).toInt(),
+        ids = ((m['ids'] as List?) ?? const []).map((i) => (i as num).toInt()).toList(),
+        building = m['building'] == true,
+        health = (m['health'] as num?)?.toInt() ?? 100,
+        repairing = m['repairing'] == true,
+        produces = ((m['produces'] as List?) ?? const []).cast<String>(),
+        canPrimary = m['canPrimary'] == true,
+        primary = m['primary'] == true,
+        rally = m['rally'] == true;
+  final String type, label;
+  final int n, health;
+  final List<int> ids;
+  final bool building, repairing, canPrimary, primary, rally;
+  final List<String> produces;
+}
+
 class SupportPower {
   SupportPower(Map m)
       : key = m['key'] as String,
@@ -97,7 +118,7 @@ class GameState {
   GameState.empty()
       : phase = 'boot', win = '', paused = false, cash = 0, powerProvided = 0, powerDrained = 0, mode = '', queues = const [],
         selection = const [], commands = const {}, stances = const [], powers = const [], groups = const [], objectives = const [],
-        goals = const [], radar = false, view = null, cc = null, prefs = null, feedback = false;
+        goals = const [], radar = false, rally = false, view = null, cc = null, prefs = null, feedback = false, report = '';
 
   GameState.fromJson(Map m)
       : phase = m['phase'] as String? ?? 'boot',
@@ -108,7 +129,8 @@ class GameState {
         powerDrained = ((m['power'] as Map?)?['drained'] as num?)?.toInt() ?? 0,
         mode = m['mode'] as String? ?? '',
         queues = _queues(m),
-        selection = ((m['selection'] as List?) ?? const []).cast<Map>().map((s) => (type: s['type'] as String, label: s['label'] as String, n: (s['n'] as num).toInt())).toList(),
+        selection = ((m['selection'] as List?) ?? const []).cast<Map>().map(Selected.new).toList(),
+        rally = m['rally'] == true,
         commands = Map<String, bool>.from((m['commands'] as Map?) ?? const {}),
         stances = ((m['stances'] as List?) ?? const []).cast<String>(),
         powers = ((m['powers'] as List?) ?? const []).cast<Map>().map(SupportPower.new).toList(),
@@ -119,7 +141,8 @@ class GameState {
         view = _rect(m['view']),
         cc = m['cc'] is Map ? CoCommanderInfo(m['cc'] as Map) : null,
         prefs = m['prefs'] is Map ? Settings(m['prefs'] as Map) : null,
-        feedback = m['feedback'] == true;
+        feedback = m['feedback'] == true,
+        report = m['report'] as String? ?? '';
 
   static ui.Rect? _rect(Object? v) {
     if (v is! List || v.length != 4) return null;
@@ -144,7 +167,10 @@ class GameState {
   final bool paused;
   final int cash, powerProvided, powerDrained;
   final List<ProductionQueue> queues;
-  final List<({String type, String label, int n})> selection;
+  final List<Selected> selection;
+
+  /// The selected building waits for the tap that says where its new units gather.
+  final bool rally;
   final Map<String, bool> commands;
   final List<String> stances;
   final List<SupportPower> powers;
@@ -169,12 +195,24 @@ class GameState {
   /// The game's feedback dialog is open on the page: the app's controls step aside so it can be used.
   final bool feedback;
 
+  /// How the last feedback report is doing, sent behind the game: '', 'sending', 'sent' or 'waiting'.
+  final String report;
+
   bool get playing => phase == 'playing';
 
   /// The match is over and the page shows its result (assets/bridge.js reports the phase as 'page').
   bool get decided => phase == 'page' && (win == 'Won' || win == 'Lost');
   bool get lowPower => powerDrained > powerProvided;
   int get selected => selection.fold(0, (a, s) => a + s.n);
+
+  /// How many units are selected (orders and squads are for units, not buildings).
+  int get selectedUnits => selection.where((s) => !s.building).fold(0, (a, s) => a + s.n);
+
+  /// The building the player went into: buildings of one type selected, and nothing else.
+  Selected? get building => selection.length == 1 && selection.single.building ? selection.single : null;
+
+  Iterable<ProductionQueue> get structureQueues => queues.where((q) => q.buildsStructures);
+  Iterable<ProductionQueue> get unitQueues => queues.where((q) => !q.buildsStructures && q.items.isNotEmpty);
 
   /// The first finished building waiting to be placed, with its queue.
   ({String queue, String item})? get readyToPlace {
@@ -186,8 +224,8 @@ class GameState {
     return null;
   }
 
-  /// Progress of the front item of every busy queue, for the wheel button's ring.
-  double get busyProgress {
+  /// Progress of the front item of the busiest of these queues, for the ring of the button that opens them.
+  double progressOf(Iterable<ProductionQueue> queues) {
     final fronts = queues.map((q) => q.queued.isEmpty ? null : q.queued.first).whereType<QueuedItem>().where((i) => !i.done).toList();
     return fronts.isEmpty ? 0 : fronts.map((i) => i.progress).reduce((a, b) => a > b ? a : b);
   }

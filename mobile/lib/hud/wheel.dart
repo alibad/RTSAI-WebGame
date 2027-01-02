@@ -1,5 +1,5 @@
-// The command wheel: a round button at the right thumb that opens two rings. The inner ring is the current level
-// (six areas at the top); picking one fans its choices around the same angle on the outer ring; picking a choice that
+// The command wheel: two rings opened by one of the round buttons at the right thumb, or by tapping a building. The
+// inner ring is the current level, its first choice already open where startOpen says so; picking one fans its choices around the same angle on the outer ring; picking a choice that
 // opens further moves it inwards. Tap through it, or press the button and slide without lifting (release on a choice).
 import 'dart:math' as math;
 
@@ -57,12 +57,15 @@ class HitOuter extends WheelHit {
 }
 
 class CommandWheel extends StatefulWidget {
-  const CommandWheel({super.key, required this.root, required this.icons, required this.onClose, this.slide});
+  const CommandWheel({super.key, required this.root, required this.icons, required this.onClose, this.slide, this.startOpen});
 
-  /// The six areas, rebuilt from the game's state on every update.
+  /// The inner ring's choices, rebuilt from the game's state on every update.
   final List<WheelNode> root;
   final IconCache icons;
   final VoidCallback onClose;
+
+  /// The choice whose own choices show from the start, so the first tap already picks one.
+  final int? startOpen;
 
   /// Moves and the release of the finger that opened the wheel from the button, still down (slide mode). They are
   /// delivered to the button, where the finger went down, which forwards them here.
@@ -74,7 +77,7 @@ class CommandWheel extends StatefulWidget {
 
 class _CommandWheelState extends State<CommandWheel> with SingleTickerProviderStateMixin {
   final List<int> _path = []; // indices drilled into, from the root
-  int? _open; // index on the current (inner) level whose choices show outside
+  late int? _open = widget.startOpen; // index on the current (inner) level whose choices show outside
   WheelHit? _hover;
   bool _sliding = false;
   bool _slid = false;
@@ -164,7 +167,7 @@ class _CommandWheelState extends State<CommandWheel> with SingleTickerProviderSt
     switch (h) {
       case HitCenter():
         if (fromSlide) return widget.onClose();
-        if (_open != null && _path.isEmpty) {
+        if (_open != null && _path.isEmpty && widget.startOpen == null) {
           setState(() => _open = null);
         } else if (_path.isNotEmpty) {
           setState(() => _open = _path.removeLast());
@@ -172,7 +175,7 @@ class _CommandWheelState extends State<CommandWheel> with SingleTickerProviderSt
           widget.onClose();
         }
       case HitOutside():
-        widget.onClose();
+        if (_in.isCompleted) widget.onClose(); // not the second tap of a double tap on the building that opened it
       case HitInner(:final index):
         final n = level[index];
         if (!n.enabled) return _refuse(n);
@@ -249,7 +252,7 @@ class _CommandWheelState extends State<CommandWheel> with SingleTickerProviderSt
               size: box.biggest,
               painter: _WheelPainter(
                 g: g, level: _level, open: _open, outer: _outerNodes, hover: _hover, icons: widget.icons,
-                t: Curves.easeOutCubic.transform(_in.value), canGoBack: _open != null || _path.isNotEmpty,
+                t: Curves.easeOutCubic.transform(_in.value), canGoBack: _path.isNotEmpty || (_open != null && widget.startOpen == null),
               ),
             ),
           ),

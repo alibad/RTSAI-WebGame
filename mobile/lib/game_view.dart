@@ -266,6 +266,8 @@ class _GameViewState extends State<GameView> with WidgetsBindingObserver {
               },
             )),
           ),
+        if (widget.mobileUi && !_game.feedback && _game.report.isNotEmpty)
+          Positioned(left: 0, right: 0, bottom: 62, child: SafeArea(child: Center(child: ReportStatus(report: _game.report, run: _send)))),
         if (!(widget.standalone && widget.mobileUi)) Positioned(
           top: 6,
           // In a match and on its result screen the corner is free. On the page's own menus its Multiplayer button is

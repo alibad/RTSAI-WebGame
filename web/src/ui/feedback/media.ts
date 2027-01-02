@@ -155,10 +155,12 @@ export function useVoiceRecorder(onRecorded: (note: VoiceNote) => void, onError:
   const [seconds, setSeconds] = useState(0);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const wanted = useRef(0); // the latest start; a stop makes it out of date while the phone still asks for the microphone
   const latest = useRef({ onRecorded, onError });
   useEffect(() => { latest.current = { onRecorded, onError }; });
 
   const stop = useCallback(() => {
+    wanted.current++;
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
     if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
@@ -167,6 +169,7 @@ export function useVoiceRecorder(onRecorded: (note: VoiceNote) => void, onError:
 
   const start = useCallback(async () => {
     if (recorder.current?.state === "recording") return;
+    const asked = ++wanted.current;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -174,6 +177,7 @@ export function useVoiceRecorder(onRecorded: (note: VoiceNote) => void, onError:
       latest.current.onError("Microphone access was not allowed. You can still type or attach a recording.");
       return;
     }
+    if (asked !== wanted.current) { stream.getTracks().forEach((track) => track.stop()); return; } // closed meanwhile
     const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find((type) => MediaRecorder.isTypeSupported(type));
     const media = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 48_000 } : undefined);
     const chunks: Blob[] = [];

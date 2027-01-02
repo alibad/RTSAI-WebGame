@@ -1,6 +1,7 @@
 // The app's own controls over the battlefield: money and power at the top left, what a mode waits for at the top,
-// group buttons at the left edge, and the command wheel's button at the right thumb. Everything else is the
-// battlefield, which keeps the game's own touch controls (tap to select or order, drag for a box, pinch to zoom).
+// group buttons at the left edge, and at the right thumb one round button for each thing to do: Build (structures),
+// Train (units) and, once there are any, Powers. Tapping a building opens what it makes and its repair and sale; what is
+// selected shows at the top with its Orders and a Deselect button. Everything else is the battlefield, which keeps the game's own touch controls (tap to select or order, drag for a box, pinch to zoom).
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -26,14 +27,84 @@ class GameHud extends StatefulWidget {
   State<GameHud> createState() => _GameHudState();
 }
 
-class _GameHudState extends State<GameHud> {
-  bool _open = false;
-  ValueNotifier<PointerEvent?>? _slide;
+/// What a wheel is open on.
+enum _Menu { build, train, powers, orders, building }
 
-  void _close() => setState(() {
-        _open = false;
+class _GameHudState extends State<GameHud> {
+  _Menu? _open;
+  ValueNotifier<PointerEvent?>? _slide;
+  String? _inside; // the selected building whose menu opened, so it opens once for each time it is picked
+  bool _gathering = false; // the building's menu closed to pick its gather point: keep the building selected
+
+  static String? _key(Selected? b) => b == null ? null : '${b.type}:${b.ids.join(',')}';
+
+  /// A building tapped on the battlefield is gone into: its menu opens. It closes again when the building is no longer
+  /// selected (sold, destroyed, something else picked).
+  @override
+  void didUpdateWidget(GameHud old) {
+    super.didUpdateWidget(old);
+    final s = widget.state, key = _key(s.building);
+    if (key != _inside) {
+      _inside = key;
+      _gathering = false;
+      if (_open == _Menu.building) _open = null;
+      if (key != null && _open == null && s.mode.isEmpty && s.playing && !s.paused) {
         _slide = null;
-      });
+        _open = _Menu.building;
+      }
+    }
+    if (_open == _Menu.orders && s.selectedUnits == 0) _open = null;
+  }
+
+  void _close() {
+    // Leaving a building lets go of it, so the next tap on the ground is not an order to it.
+    if (_open == _Menu.building && !_gathering) widget.run({'do': 'deselect'});
+    setState(() {
+      _open = null;
+      _slide = null;
+    });
+  }
+
+  void _openMenu(_Menu menu, [PointerEvent? finger]) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _slide = finger == null ? null : ValueNotifier<PointerEvent?>(finger);
+      _open = menu;
+    });
+  }
+
+  void _runInside(Map<String, Object?> command) {
+    if (command['do'] == 'rally') _gathering = true;
+    widget.run(command);
+  }
+
+  Widget _wheel(GameState s, _Menu menu) {
+    final root = switch (menu) {
+      _Menu.build => buildTree(s, widget.run),
+      _Menu.train => trainTree(s, widget.run),
+      _Menu.powers => powersTree(s, widget.run),
+      _Menu.orders => ordersTree(s, widget.run),
+      _Menu.building => s.building == null ? const <WheelNode>[] : buildingTree(s, s.building!, _runInside),
+    };
+    // What the menu is for shows at once: structures, units, powers, or what the building makes.
+    final first = root.isNotEmpty && root.first.children != null && root.first.enabled && (menu != _Menu.building || root.first.label != 'Sell');
+    return CommandWheel(key: ValueKey('$menu$_inside'), root: root, icons: widget.icons, onClose: _close, slide: _slide, startOpen: menu != _Menu.orders && first ? 0 : null);
+  }
+
+  /// A round button that opens its menu as the finger goes down, so a slide can go on to a choice.
+  Widget _round(_Menu menu, String label, IconData icon, {double size = 64, double progress = 0, bool ready = false, String? lock}) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          if (lock == null) return _openMenu(menu, e);
+          HapticFeedback.heavyImpact();
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+              content: Text(lock), duration: const Duration(milliseconds: 1800), behavior: SnackBarBehavior.floating, width: 320));
+        },
+        onPointerMove: (e) => _slide?.value = e,
+        onPointerUp: (e) => _slide?.value = e,
+        onPointerCancel: (e) => _slide?.value = e,
+        child: Semantics(button: true, label: label, excludeSemantics: true, child: _WheelButton(label: label, icon: icon, size: size, progress: progress, ready: ready)),
+      );
 
   String? _modeText(String mode) => switch (mode) {
         '' => null,
@@ -49,7 +120,7 @@ class _GameHudState extends State<GameHud> {
   Widget build(BuildContext context) {
     final s = widget.state;
     if (!s.playing) return const SizedBox.shrink();
-    final modeText = _modeText(s.mode);
+    final modeText = s.rally ? 'Tap where new units gather' : _modeText(s.mode);
     final ready = s.readyToPlace;
     return Stack(children: [
       // Money and power.
@@ -81,7 +152,7 @@ class _GameHudState extends State<GameHud> {
                   ),
                   const SizedBox(width: 10),
                   if (modeText != null)
-                    _SmallButton('Cancel', () => widget.run({'do': 'cancelMode'}))
+                    _SmallButton('Cancel', () => widget.run({'do': s.rally ? 'deselect' : 'cancelMode'}))
                   else
                     _SmallButton('Place', () => widget.run({'do': 'produce', 'queue': ready!.queue, 'item': ready.item}), accent: true),
                 ]),
@@ -89,32 +160,49 @@ class _GameHudState extends State<GameHud> {
             ),
           ),
         ),
-      // Selection.
-      if (s.selected > 0 && modeText == null && ready == null)
+      // What is selected, its orders, and the way to let go of it. One line lower while the line above is used.
+      if (s.selected > 0 && !s.rally && _open == null)
         Positioned(
-          top: 8,
-          left: 0,
-          right: 0,
+          top: modeText != null || ready != null ? 60 : 8,
+          left: 170,
+          right: 210,
           child: SafeArea(
             child: Center(
               child: _Pill(
-                child: Text(
-                  s.selection.map((x) => '${x.n} ${x.label}').take(3).join(' · '),
-                  style: const TextStyle(color: Color(0xFFDFF3C8), fontSize: 13, fontWeight: FontWeight.w600),
-                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                    child: Text(
+                      s.selection.map((x) => '${x.n} ${x.label}').take(3).join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Color(0xFFDFF3C8), fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (s.selectedUnits > 0 && modeText == null) ...[
+                    const SizedBox(width: 10),
+                    _SmallButton('Orders', () => _openMenu(_Menu.orders), accent: true),
+                  ],
+                  const SizedBox(width: 8),
+                  _SmallButton('Deselect', () {
+                    HapticFeedback.selectionClick();
+                    widget.run({'do': 'deselect'});
+                  }, icon: Icons.close_rounded),
+                ]),
               ),
             ),
           ),
         ),
       // Squads at the left edge: only the ones the player saved, each with how many units it holds, and "+ Squad" while
       // units are selected and a slot is free. Tap a squad to select it (twice to jump to it); hold it to put the
-      // current selection in its place. Nothing shows until there is something to save.
+      // current selection in its place. With nothing selected, "All" takes the whole army.
       Positioned(
         left: 8,
-        top: 0,
-        bottom: 0,
+        top: 46, // under money and power
+        bottom: 4,
         child: SafeArea(
-          child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (var i = 0; i < 4; i++)
                 if (i < s.groups.length && s.groups[i] > 0)
@@ -124,7 +212,7 @@ class _GameHudState extends State<GameHud> {
                       number: i + 1,
                       count: s.groups[i],
                       onTap: () => widget.run({'do': 'group', 'index': i, 'action': 'select'}),
-                      onHold: s.selected > 0
+                      onHold: s.selectedUnits > 0
                           ? () {
                               HapticFeedback.mediumImpact();
                               widget.run({'do': 'group', 'index': i, 'action': 'create'});
@@ -132,12 +220,20 @@ class _GameHudState extends State<GameHud> {
                           : null,
                     ),
                   ),
-              if (s.selected > 0 && freeSquad(s.groups) != null)
+              if (s.selectedUnits > 0 && freeSquad(s.groups) != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: NewSquadButton(onTap: () {
                     HapticFeedback.mediumImpact();
                     widget.run({'do': 'group', 'index': freeSquad(s.groups), 'action': 'create'});
+                  }),
+                ),
+              if (s.selected == 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: NewSquadButton(icon: Icons.groups_rounded, label: 'All', onTap: () {
+                    HapticFeedback.selectionClick();
+                    widget.run({'do': 'selectAll'});
                   }),
                 ),
             ]),
@@ -196,40 +292,40 @@ class _GameHudState extends State<GameHud> {
         ),
       ),
       // The co-commander, along the bottom between the groups and the wheel's button.
-      if (s.cc != null && !_open)
+      if (s.cc != null && _open == null)
         Positioned(
           left: 70,
           bottom: 12,
           child: SafeArea(
-            child: CoCommanderStrip(cc: s.cc!, paused: s.paused, run: widget.run, width: math.min(420, MediaQuery.sizeOf(context).width - 200)),
+            child: CoCommanderStrip(cc: s.cc!, paused: s.paused, run: widget.run, width: math.min(420, MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 250)),
           ),
         ),
-      // The wheel.
-      if (_open)
-        Positioned.fill(
-          child: CommandWheel(root: buildWheel(s, widget.run), icons: widget.icons, onClose: _close, slide: _slide),
-        ),
-      // Its button.
-      if (!_open)
-        Positioned(
-          right: 18,
-          bottom: 18,
+      if (_open != null)
+        Positioned.fill(child: _wheel(s, _open!)),
+      // The round buttons stay in place under an open wheel: the finger that opened it is still on one of them.
+      Positioned(
+        right: 18,
+        bottom: 18,
+        child: Offstage(
+          offstage: _open != null,
           child: SafeArea(
-            child: Listener(
-              onPointerDown: (e) {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _slide = ValueNotifier<PointerEvent?>(e);
-                  _open = true;
-                });
-              },
-              onPointerMove: (e) => _slide?.value = e,
-              onPointerUp: (e) => _slide?.value = e,
-              onPointerCancel: (e) => _slide?.value = e,
-              child: _WheelButton(progress: s.busyProgress, ready: ready != null || s.powers.any((p) => p.ready)),
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (s.powers.isNotEmpty) ...[
+                _round(_Menu.powers, 'Powers', Icons.bolt_rounded, ready: s.powers.any((p) => p.ready)),
+                const SizedBox(height: 10),
+              ],
+              Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                if (s.unitQueues.isNotEmpty) ...[
+                  _round(_Menu.train, 'Train', Icons.groups_rounded, progress: s.progressOf(s.unitQueues)),
+                  const SizedBox(width: 10),
+                ],
+                _round(_Menu.build, 'Build', Icons.construction_rounded, size: 72, progress: s.progressOf(s.structureQueues),
+                    ready: ready != null, lock: s.structureQueues.isEmpty ? 'You need a base to build from' : null),
+              ]),
+            ]),
           ),
         ),
+      ),
       if (s.paused) Positioned.fill(child: PauseScreen(run: widget.run, prefs: s.prefs)),
     ]);
   }
@@ -334,7 +430,8 @@ class _Pill extends StatelessWidget {
 }
 
 class _SmallButton extends StatelessWidget {
-  const _SmallButton(this.label, this.onTap, {this.accent = false});
+  const _SmallButton(this.label, this.onTap, {this.accent = false, this.icon});
+  final IconData? icon;
   final String label;
   final VoidCallback onTap;
   final bool accent;
@@ -347,7 +444,10 @@ class _SmallButton extends StatelessWidget {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(color: accent ? const Color(0xFF2F7D4F) : const Color(0xFF8A2A1C), borderRadius: BorderRadius.circular(18)),
-          child: Text(label, style: const TextStyle(color: Color(0xFFFFFFFF), fontWeight: FontWeight.w700, fontSize: 14)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 17, color: const Color(0xFFFFFFFF)), const SizedBox(width: 4)],
+            Text(label, style: const TextStyle(color: Color(0xFFFFFFFF), fontWeight: FontWeight.w700, fontSize: 14)),
+          ]),
         ),
       );
 }
@@ -417,7 +517,9 @@ class SquadButton extends StatelessWidget {
 }
 
 class NewSquadButton extends StatelessWidget {
-  const NewSquadButton({super.key, required this.onTap});
+  const NewSquadButton({super.key, required this.onTap, this.icon = Icons.add_rounded, this.label = 'Squad'});
+  final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
   @override
@@ -431,30 +533,32 @@ class NewSquadButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: const Color(0xAA9FCF7F), width: 1.5),
           ),
-          child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.add_rounded, size: 20, color: Color(0xFF9FCF7F)),
-            Text('Squad', style: TextStyle(color: Color(0xFF9FCF7F), fontSize: 11, fontWeight: FontWeight.w700)),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 20, color: const Color(0xFF9FCF7F)),
+            Text(label, style: const TextStyle(color: Color(0xFF9FCF7F), fontSize: 11, fontWeight: FontWeight.w700)),
           ]),
         ),
       );
 }
 
 class _WheelButton extends StatelessWidget {
-  const _WheelButton({required this.progress, required this.ready});
+  const _WheelButton({required this.label, required this.icon, required this.size, required this.progress, required this.ready});
+  final String label;
+  final IconData icon;
+  final double size;
   final double progress;
   final bool ready;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 72,
-        height: 72,
-        // The wheel opens on Build, so the button says Build: its other areas (units, powers, orders) are one tap in.
+        width: size,
+        height: size,
         child: CustomPaint(
           painter: _ButtonPainter(progress, ready),
-          child: const Center(
+          child: Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.construction_rounded, color: Color(0xFFFFFFFF), size: 26),
-              Text('Build', style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 11, fontWeight: FontWeight.w700, height: 1.1)),
+              Icon(icon, color: const Color(0xFFFFFFFF), size: size * .36),
+              Text(label, style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 11, fontWeight: FontWeight.w700, height: 1.1)),
             ]),
           ),
         ),
@@ -480,4 +584,28 @@ class _ButtonPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ButtonPainter old) => old.progress != progress || old.ready != ready;
+}
+
+/// The small line about a feedback report that goes out while the player plays on.
+class ReportStatus extends StatelessWidget {
+  const ReportStatus({super.key, required this.report, required this.run});
+  final String report;
+  final Run run;
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = report == 'waiting';
+    return IgnorePointer(
+      ignoring: !waiting,
+      child: _Pill(
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(waiting ? Icons.cloud_off_rounded : report == 'sent' ? Icons.check_rounded : Icons.arrow_upward_rounded, size: 17, color: const Color(0xFF9FCF7F)),
+          const SizedBox(width: 6),
+          Text(waiting ? 'Feedback not sent yet' : report == 'sent' ? 'Feedback sent' : 'Sending feedback',
+              style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 13, fontWeight: FontWeight.w600)),
+          if (waiting) ...[const SizedBox(width: 10), _SmallButton('Try again', () => run({'do': 'retryFeedback'}), accent: true)],
+        ]),
+      ),
+    );
+  }
 }

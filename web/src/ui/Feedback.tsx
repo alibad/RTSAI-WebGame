@@ -8,7 +8,7 @@ import { OptionSelect, type Option } from "../components/ui/fields";
 import { kitPopupOpen } from "../components/ui/layers";
 import { accountsConfigured, currentUser, feedbackGuest, firestore, onAccountChange, signInUrl, siteApi } from "../net/account";
 import { track } from "../net/track";
-import { useFeedbackDraft } from "./feedback/draft";
+import { detachDraft, useFeedbackDraft, type DraftStore } from "./feedback/draft";
 import { DropZone, FileChips, RecordingBar, ShotStrip, usePastedFiles, VoicePlayer } from "./feedback/FeedbackMedia";
 import {
   ATTACH_ACCEPT, canCaptureTab, canRecordVoice, captureTab, checkAttachment, FEEDBACK_ROOT_ID, isCoarsePointer,
@@ -70,6 +70,89 @@ async function canvasToPng(canvas: HTMLCanvasElement) {
   if (!blob) throw new Error("Could not encode the screenshot");
   return blob;
 }
+
+/** Stores what the draft hasn't stored yet in Firestore; returns the report id and the payload parts naming the files. */
+async function storeDraft(draft: DraftStore, uid: string, guestDb: Firestore | undefined, setProgress: (text: string) => void) {
+  let s = draft.getState();
+  const hasFiles = s.shots.length > 0 || !!s.voice || s.files.length > 0;
+  // The rules take a report's files for 30 minutes; an older draft starts over with a new report.
+  const stale = s.reportCreatedAt !== null && Date.now() - s.reportCreatedAt > FEEDBACK_REPORT_REUSE_MS;
+  const reportId = !s.submissionId || stale ? s.startReport() : s.submissionId;
+  if (hasFiles) {
+    const db = guestDb ?? await firestore();
+    if (draft.getState().reportCreatedAt === null) {
+      setProgress("Preparing…");
+      try { await createFeedbackReport(db, { reportId, owner: uid, source: "game" }); s.markReportCreated(); }
+      catch { s.startReport(); throw new Error("Your files couldn't be sent. Check your connection and try again."); }
+    }
+    const store = (blob: Blob, name: string, contentType: string, kind: FeedbackFileKind, durationSeconds?: number) => storeFeedbackFile(db, { reportId, blob, name, contentType, kind, durationSeconds });
+    s = draft.getState();
+    const pending = [
+      ...s.shots.filter((shot) => !shot.uploaded).map((shot, i) => ({ label: "screenshot", run: async () => s.markUploaded({ shot: shot.id }, await store(shot.blob, `screenshot-${i + 1}.jpg`, "image/jpeg", "screenshot")) })),
+      ...(s.voice && !s.voice.uploaded ? [{ label: "voice note", run: async () => { const note = draft.getState().voice!; s.markUploaded("voice", await store(note.blob, `voice-note.${note.contentType === "audio/mp4" ? "m4a" : note.contentType === "audio/ogg" ? "ogg" : "webm"}`, note.contentType, "voice", note.seconds)); } }] : []),
+      ...s.files.filter((file) => !file.uploaded).map((file) => ({ label: `“${file.name}”`, run: async () => s.markUploaded({ file: file.id }, await store(file.blob, file.name, file.contentType, "file")) })),
+    ];
+    for (const [i, item] of pending.entries()) {
+      setProgress(`Sending file ${i + 1} of ${pending.length}…`);
+      try { await item.run(); } catch { throw new Error(`Couldn't send the ${item.label}. Check your connection and try again, or remove it.`); }
+    }
+  }
+  const done = draft.getState();
+  return {
+    reportId,
+    captures: done.shots.map((shot) => ({ id: shot.id, screenshot: shot.uploaded })),
+    attachments: [
+      ...(done.voice?.uploaded ? [{ ...done.voice.uploaded, kind: "voice" }] : []),
+      ...done.files.flatMap((file) => (file.uploaded ? [{ ...file.uploaded, kind: "file" }] : [])),
+    ],
+  };
+}
+
+/** Sends one written report: its files, then the report itself. Returns the receipt; throws what to tell the player. */
+async function deliver(draft: DraftStore, context: ReturnType<typeof gameContext>, appShell: boolean, setProgress: (text: string) => void) {
+  const s = draft.getState();
+  // The phone app sends signed out too, as the website does; the web game keeps its sign-in.
+  const user = await currentUser();
+  const guest = !user && appShell ? await feedbackGuest().catch(() => null) : null;
+  const sender = user ?? guest?.user;
+  if (!sender) throw new Error(appShell ? "Feedback can't be sent right now. Check your connection and try again; your note is kept." : "Sign in to send feedback.");
+  const { reportId, ...files } = await storeDraft(draft, sender.uid, guest?.db, setProgress);
+  setProgress("Sending…");
+  const response = await siteApi("/api/feedback", {
+    category: s.category || "General", title: "", description: s.text.trim(), rating: s.rating || null,
+    clientSubmissionId: reportId, pagePath: "/play/", source: "game", context, ...files,
+    diagnostics: { metadata: { viewport: { width: innerWidth, height: innerHeight }, screen: { width: screen.width, height: screen.height }, devicePixelRatio, language: navigator.language, platform: navigator.platform, onLine: navigator.onLine } },
+  }, false, sender);
+  const body = await response?.json().catch(() => null) as { receipt?: string; error?: string } | null;
+  if (!response?.ok) throw new Error(body?.error || "Couldn't send your feedback. Check your connection and try again; your note is kept.");
+  track("feedback_sent", { category: s.category, screenshots: s.shots.length, voice: !!s.voice, files: s.files.length });
+  draft.getState().reset();
+  return body?.receipt ?? "sent";
+}
+
+// The phone app: Send closes the form at once and the report goes out behind the game, one after another (owner, 2
+// January 2027: no screen to wait on). The app shows a small line with how it went (store.feedbackReport); a report that
+// could not go out waits here, tries again by itself and on a tap, and is never dropped.
+const outbox: { draft: DraftStore; context: ReturnType<typeof gameContext> }[] = [];
+const RETRY_MS = [3000, 15000, 60000];
+let sending = false, tries = 0, retryTimer: ReturnType<typeof setTimeout> | undefined, doneTimer: ReturnType<typeof setTimeout> | undefined;
+async function flushOutbox() {
+  clearTimeout(retryTimer);
+  if (sending || !outbox.length) return;
+  sending = true;
+  clearTimeout(doneTimer);
+  useStore.setState({ feedbackReport: "sending" });
+  try {
+    while (outbox.length) { await deliver(outbox[0].draft, outbox[0].context, true, () => {}); outbox.shift(); tries = 0; }
+    useStore.setState({ feedbackReport: "sent" });
+    doneTimer = setTimeout(() => useStore.setState({ feedbackReport: "" }), 2500);
+  } catch {
+    useStore.setState({ feedbackReport: "waiting" });
+    retryTimer = setTimeout(() => void flushOutbox(), RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
+  } finally { sending = false; }
+}
+/** The app's "try again" on a report that is still waiting. */
+export function retryFeedback() { void flushOutbox(); }
 
 /** Opens the feedback dialog from outside it (the phone app's own Feedback buttons, through window.rtsai). */
 const opener: { current: ((screen?: Blob) => Promise<void>) | null } = { current: null };
@@ -137,6 +220,8 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
     // What the player is looking at now, grabbed before the dialog covers it. It replaces the one from an earlier
     // opening (another screen, an earlier moment) unless the player marked that one up.
     if (state.autoShot) state.removeShot(state.autoShot);
+    // The app brings its own picture, so the form opens at once and the picture joins it.
+    if (screen) { setOpening(false); setOpen(true); }
     if (useFeedbackDraft.getState().shots.length < MAX_SCREENSHOTS) {
       try { useFeedbackDraft.getState().addShot((await toJpeg(screen ? await createImageBitmap(screen) : await captureScreen(game))).blob, true); } catch { /* nothing drawn: the player can add one */ }
     }
@@ -192,65 +277,19 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
     }
   }
 
-  /** Stores what the draft hasn't stored yet in Firestore; returns the report id and the payload parts naming the files. */
-  async function storeDraft(uid: string, guestDb?: Firestore) {
-    let s = useFeedbackDraft.getState();
-    const hasFiles = s.shots.length > 0 || !!s.voice || s.files.length > 0;
-    // The rules take a report's files for 30 minutes; an older draft starts over with a new report.
-    const stale = s.reportCreatedAt !== null && Date.now() - s.reportCreatedAt > FEEDBACK_REPORT_REUSE_MS;
-    const reportId = !s.submissionId || stale ? s.startReport() : s.submissionId;
-    if (hasFiles) {
-      const db = guestDb ?? await firestore();
-      if (useFeedbackDraft.getState().reportCreatedAt === null) {
-        setProgress("Preparing…");
-        try { await createFeedbackReport(db, { reportId, owner: uid, source: "game" }); s.markReportCreated(); }
-        catch { s.startReport(); throw new Error("Your files couldn't be sent. Check your connection and try again."); }
-      }
-      const store = (blob: Blob, name: string, contentType: string, kind: FeedbackFileKind, durationSeconds?: number) => storeFeedbackFile(db, { reportId, blob, name, contentType, kind, durationSeconds });
-      s = useFeedbackDraft.getState();
-      const pending = [
-        ...s.shots.filter((shot) => !shot.uploaded).map((shot, i) => ({ label: "screenshot", run: async () => s.markUploaded({ shot: shot.id }, await store(shot.blob, `screenshot-${i + 1}.jpg`, "image/jpeg", "screenshot")) })),
-        ...(s.voice && !s.voice.uploaded ? [{ label: "voice note", run: async () => { const note = useFeedbackDraft.getState().voice!; s.markUploaded("voice", await store(note.blob, `voice-note.${note.contentType === "audio/mp4" ? "m4a" : note.contentType === "audio/ogg" ? "ogg" : "webm"}`, note.contentType, "voice", note.seconds)); } }] : []),
-        ...s.files.filter((file) => !file.uploaded).map((file) => ({ label: `“${file.name}”`, run: async () => s.markUploaded({ file: file.id }, await store(file.blob, file.name, file.contentType, "file")) })),
-      ];
-      for (const [i, item] of pending.entries()) {
-        setProgress(`Sending file ${i + 1} of ${pending.length}…`);
-        try { await item.run(); } catch { throw new Error(`Couldn't send the ${item.label}. Check your connection and try again, or remove it.`); }
-      }
-    }
-    const done = useFeedbackDraft.getState();
-    return {
-      reportId,
-      captures: done.shots.map((shot) => ({ id: shot.id, screenshot: shot.uploaded })),
-      attachments: [
-        ...(done.voice?.uploaded ? [{ ...done.voice.uploaded, kind: "voice" }] : []),
-        ...done.files.flatMap((file) => (file.uploaded ? [{ ...file.uploaded, kind: "file" }] : [])),
-      ],
-    };
-  }
-
   async function send() {
     const s = useFeedbackDraft.getState();
     if (s.text.trim().length < 10) { setError("Add a little more detail (at least 10 characters)."); return; }
+    dictation.cancel();
+    if (appShell) {
+      outbox.push({ draft: detachDraft(), context: gameContext(game) });
+      close();
+      void flushOutbox();
+      return;
+    }
     setBusy(true); setError(""); setNotice("");
     try {
-      // The phone app sends signed out too, as the website does; the web game keeps its sign-in.
-      const user = await currentUser();
-      const guest = !user && appShell ? await feedbackGuest().catch(() => null) : null;
-      const sender = user ?? guest?.user;
-      if (!sender) throw new Error(appShell ? "Feedback can't be sent right now. Check your connection and try again; your note is kept." : "Sign in to send feedback.");
-      const { reportId, ...files } = await storeDraft(sender.uid, guest?.db);
-      setProgress("Sending…");
-      const response = await siteApi("/api/feedback", {
-        category: s.category || "General", title: "", description: s.text.trim(), rating: s.rating || null,
-        clientSubmissionId: reportId, pagePath: "/play/", source: "game", context: gameContext(game), ...files,
-        diagnostics: { metadata: { viewport: { width: innerWidth, height: innerHeight }, screen: { width: screen.width, height: screen.height }, devicePixelRatio, language: navigator.language, platform: navigator.platform, onLine: navigator.onLine } },
-      }, false, sender);
-      const body = await response?.json().catch(() => null) as { receipt?: string; error?: string } | null;
-      if (!response?.ok) throw new Error(body?.error || "Couldn't send your feedback. Check your connection and try again; your note is kept.");
-      track("feedback_sent", { category: s.category, screenshots: s.shots.length, voice: !!s.voice, files: s.files.length });
-      setReceipt(body?.receipt ?? "sent");
-      s.reset();
+      setReceipt(await deliver(useFeedbackDraft, gameContext(game), appShell, setProgress));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Couldn't send your feedback. Your note is kept.");
     } finally { setBusy(false); setProgress(""); }
@@ -258,7 +297,8 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
 
   function close() {
     if (busy) return;
-    if (voice.recording) voice.stop();
+    dictation.cancel();
+    voice.stop(); // also when the phone is still asking for the microphone
     setOpen(false); setReceipt(""); setError(""); setNotice("");
   }
   closeRef.current = close;
@@ -294,14 +334,14 @@ export function Feedback({ game, launcher = true }: { game: Game; launcher?: boo
             <ShotStrip shots={shots} onMarkUp={markUp} onRemove={draft.removeShot} />
             <div className="gfb-text">
               <textarea ref={textRef} aria-label="Your feedback" rows={5} maxLength={4000} value={draft.text} onChange={(e) => draft.set({ text: e.target.value })} placeholder={inMatch ? "What happened on the battlefield, or what would make it better?" : "What happened, or what would make it better?"} />
-              {dictation.supported && <DictationButton field="text" listening={dictation.listening} onToggle={dictation.toggle} />}
+              {dictation.supported && <DictationButton field="text" listening={dictation.listening} onToggle={dictation.toggle} disabled={voice.recording} />}
             </div>
             <div className="gfb-tools" role="group" aria-label="Add to your report">
               {inMatch && <button type="button" className="gfb-chip" onClick={() => void takeBattlefield()} disabled={capturing || full}><Crosshair size={15} /> Battlefield</button>}
               {/* The page can't see the phone app's controls; that picture comes from the app when the dialog opens. */}
               {!appShell && <button type="button" className="gfb-chip" onClick={() => void takeScreen()} disabled={capturing || full} title="The whole game screen, HUD included">{inMatch ? <MonitorUp size={15} /> : <Camera size={15} />} {inMatch ? "Full screen" : "Screenshot"}</button>}
               {media.touch && <button type="button" className="gfb-chip" onClick={() => photoInput.current?.click()} disabled={full}><ImagePlus size={15} /> Photo</button>}
-              {media.voice && <button type="button" className="gfb-chip" onClick={() => void voice.start()} disabled={voice.recording || !!draft.voice}><Mic size={15} /> Voice note</button>}
+              {media.voice && <button type="button" className="gfb-chip" onClick={() => { dictation.stop(); void voice.start(); }} disabled={voice.recording || !!draft.voice}><Mic size={15} /> Voice note</button>}
               {media.touch && <button type="button" className="gfb-chip" onClick={() => fileInput.current?.click()}><Paperclip size={15} /> File</button>}
               {capturing && <Loader2 size={15} className="gfb-spin" aria-label="Capturing" />}
             </div>

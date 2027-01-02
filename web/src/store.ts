@@ -68,6 +68,8 @@ export interface Store {
   appShell: boolean;
   /** The feedback dialog is open (the phone app steps its controls aside for it). */
   feedbackOpen: boolean;
+  /** How the phone app's last report is doing, sent behind the game: "", "sending", "sent" or "waiting" (tries again). */
+  feedbackReport: "" | "sending" | "sent" | "waiting";
   /** Browser strategy adviser, with an optional local model/voice companion on development servers. */
   cc: CoCommanderState;
   ccAvailable: boolean;
@@ -138,6 +140,7 @@ export const useStore = create<Store>((set) => ({
   uiHidden: false,
   appShell: false,
   feedbackOpen: false,
+  feedbackReport: "",
   cc: initialCoCommander(companionDeveloperTools),
   ccAvailable: false,
   ccLocalAvailable: false,

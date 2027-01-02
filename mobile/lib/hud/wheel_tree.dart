@@ -1,6 +1,7 @@
-// What the command wheel offers, built fresh from the game's state on every update: six areas on the inner ring
-// (Build, Units, Powers, Orders, Army, Game), each opening into its choices, which may open again (Units > Vehicles >
-// a tank). Names of units and buildings come from the game (the catalog's labels), never from this file.
+// What the command wheel offers, built fresh from the game's state on every update. Each of the app's buttons opens its
+// own wheel, straight on its choices (owner, 2 January 2027: one menu for everything took too many taps): Build holds
+// structures, Train units, Powers the support powers, Orders what the selected units can do; tapping a building opens
+// what that building makes, with its repair and sale. Names of units and buildings come from the game (the catalog's labels), never from this file.
 import 'package:material_ui/material_ui.dart';
 
 import 'game_state.dart';
@@ -32,14 +33,13 @@ const areaColors = {
   'units': Color(0xFF7FB3D1),
   'powers': Color(0xFFFF6B4F),
   'orders': Color(0xFF9FCF7F),
-  'army': Color(0xFFC9A0E8),
   'game': Color(0xFFD8D0BD),
 };
 
 /// Generic words for the engine's queue types (not game names): the label an area shows for each queue.
 String queueLabel(String type) => switch (type.toLowerCase()) {
       'building' => 'Structures',
-      'defense' || 'defence' => 'Defenses',
+      'defense' || 'defence' || 'support' => 'Defenses',
       'infantry' => 'Infantry',
       'vehicle' => 'Vehicles',
       'aircraft' => 'Aircraft',
@@ -49,91 +49,89 @@ String queueLabel(String type) => switch (type.toLowerCase()) {
 
 String _money(int n) => '\$$n';
 
-List<WheelNode> buildWheel(GameState s, Run run) {
-  WheelNode item(ProductionQueue q, CatalogItem c, Color color) {
-    final queued = q.queued.where((i) => i.name == c.name).toList();
-    final front = queued.isEmpty ? null : queued.first;
-    final ready = front?.done == true && c.isBuilding;
-    final locked = !c.buildable && queued.isEmpty
-        ? (c.requires.isEmpty ? 'unavailable' : 'needs ${c.requires.take(2).join(', ')}')
-        : (!q.enabled ? 'no ${queueLabel(q.type).toLowerCase()} yet' : null);
-    return WheelNode(
-      c.label,
+WheelNode _item(ProductionQueue q, CatalogItem c, Color color, Run run) {
+  final queued = q.queued.where((i) => i.name == c.name).toList();
+  final front = queued.isEmpty ? null : queued.first;
+  final ready = front?.done == true && c.isBuilding;
+  final locked = !c.buildable && queued.isEmpty
+      ? (c.requires.isEmpty ? 'unavailable' : 'needs ${c.requires.take(2).join(', ')}')
+      : (!q.enabled ? 'no ${queueLabel(q.type).toLowerCase()} yet' : null);
+  return WheelNode(
+    c.label,
+    color: color,
+    icon: c.name,
+    sub: ready ? 'Place' : front?.paused == true ? 'On hold' : _money(c.cost),
+    progress: front == null || ready ? null : front.progress,
+    badge: queued.length,
+    lock: locked,
+    highlight: ready,
+    keepOpen: !c.isBuilding,
+    action: () => run({'do': 'produce', 'queue': q.type, 'item': c.name}),
+    onHold: queued.isEmpty ? null : () => run({'do': 'hold', 'queue': q.type, 'item': c.name}),
+  );
+}
+
+WheelNode _queue(ProductionQueue q, Color color, Run run) => WheelNode(
+      queueLabel(q.type),
       color: color,
-      icon: c.name,
-      sub: ready ? 'Place' : front?.paused == true ? 'On hold' : _money(c.cost),
-      progress: front == null || ready ? null : front.progress,
-      badge: queued.length,
-      lock: locked,
-      highlight: ready,
-      keepOpen: !c.isBuilding,
-      action: () => run({'do': 'produce', 'queue': q.type, 'item': c.name}),
-      onHold: queued.isEmpty ? null : () => run({'do': 'hold', 'queue': q.type, 'item': c.name}),
+      sub: q.queued.isEmpty ? null : '${q.queued.length} queued',
+      progress: q.queued.isEmpty || q.queued.first.done ? null : q.queued.first.progress,
+      highlight: q.queued.any((i) => i.done && q.buildsStructures),
+      lock: q.items.isEmpty ? 'nothing to build' : null,
+      children: () => [for (final c in q.items) _item(q, c, color, run)],
     );
-  }
 
-  WheelNode queueNode(ProductionQueue q, Color color) => WheelNode(
-        queueLabel(q.type),
-        color: color,
-        sub: q.queued.isEmpty ? null : '${q.queued.length} queued',
-        progress: q.queued.isEmpty || q.queued.first.done ? null : q.queued.first.progress,
-        highlight: q.queued.any((i) => i.done && q.buildsStructures),
-        lock: q.items.isEmpty ? 'nothing to build' : null,
-        children: () => [for (final c in q.items) item(q, c, color)],
-      );
+/// Build: structures, and nothing else.
+List<WheelNode> buildTree(GameState s, Run run) => [for (final q in s.structureQueues) _queue(q, areaColors['build']!, run)];
 
-  final build = s.queues.where((q) => q.buildsStructures).toList();
-  final units = s.queues.where((q) => !q.buildsStructures && q.items.isNotEmpty).toList();
-  final bc = areaColors['build']!, uc = areaColors['units']!, pc = areaColors['powers']!;
-  final oc = areaColors['orders']!, ac = areaColors['army']!, gc = areaColors['game']!;
-  final c = s.commands;
-  final ready = s.readyToPlace;
+/// Train: every unit the player's buildings can make, without going to find the building.
+List<WheelNode> trainTree(GameState s, Run run) => [for (final q in s.unitQueues) _queue(q, areaColors['units']!, run)];
 
+List<WheelNode> powersTree(GameState s, Run run) {
+  final pc = areaColors['powers']!;
   return [
-    WheelNode('Build', color: bc,
-        highlight: ready != null,
-        sub: ready != null ? 'ready' : null,
-        lock: build.isEmpty ? 'no base' : null,
-        children: build.length == 1 ? () => queueNode(build.first, bc).children!() : () => [for (final q in build) queueNode(q, bc)]),
-    WheelNode('Units', color: uc,
-        lock: units.isEmpty ? 'no factory' : null,
-        children: units.length == 1 ? () => queueNode(units.first, uc).children!() : () => [for (final q in units) queueNode(q, uc)]),
-    WheelNode('Powers', color: pc,
-        highlight: s.powers.any((p) => p.ready),
-        lock: s.powers.isEmpty ? 'none yet' : null,
-        children: () => [
-              for (final p in s.powers)
-                WheelNode(p.name, color: pc, icon: '\$power:${p.key}', progress: p.ready ? null : p.charge,
-                    sub: p.ready ? 'ready' : '${(p.charge * 100).round()}%', highlight: p.ready,
-                    lock: p.ready ? null : 'charging', action: () => run({'do': 'power', 'key': p.key})),
-            ]),
-    WheelNode('Orders', color: oc,
-        lock: s.selected == 0 ? 'select units' : null,
-        sub: s.selected == 0 ? null : '${s.selected} selected',
-        children: () => [
-              if (c['attackmove'] == true) WheelNode('Attack move', color: oc, sub: 'then tap', action: () => run({'do': 'mode', 'mode': 'attackmove'})),
-              if (c['guard'] == true) WheelNode('Guard', color: oc, sub: 'then tap', action: () => run({'do': 'mode', 'mode': 'guard'})),
-              if (c['stop'] == true) WheelNode('Stop', color: oc, action: () => run({'do': 'command', 'cmd': 'stop'})),
-              if (c['deploy'] == true) WheelNode('Deploy', color: oc, action: () => run({'do': 'command', 'cmd': 'deploy'})),
-              if (c['scatter'] == true) WheelNode('Scatter', color: oc, action: () => run({'do': 'command', 'cmd': 'scatter'})),
-              if (s.stances.isNotEmpty)
-                WheelNode('Stance', color: oc, children: () => [
-                      for (final st in s.stances) WheelNode(_stance(st), color: oc, action: () => run({'do': 'command', 'cmd': 'stance', 'stance': st})),
-                    ]),
-            ]),
-    WheelNode('Army', color: ac, children: () => [
-          WheelNode('Whole army', color: ac, action: () => run({'do': 'selectAll'})),
-          WheelNode('On screen', color: ac, action: () => run({'do': 'selectOnScreen'})),
-          for (var i = 0; i < 4; i++)
-            WheelNode('Squad ${i + 1}', color: ac,
-                sub: (i < s.groups.length && s.groups[i] > 0) ? '${s.groups[i]} units' : 'empty',
-                action: () => run({'do': 'group', 'index': i, 'action': 'select'}),
-                onHold: () => run({'do': 'group', 'index': i, 'action': 'create'})),
+    WheelNode('Powers', color: pc, children: () => [
+          for (final p in s.powers)
+            WheelNode(p.name, color: pc, icon: '\$power:${p.key}', progress: p.ready ? null : p.charge,
+                sub: p.ready ? 'ready' : '${(p.charge * 100).round()}%', highlight: p.ready,
+                lock: p.ready ? null : 'charging', action: () => run({'do': 'power', 'key': p.key})),
         ]),
-    WheelNode('Base', color: gc, children: () => [
-          WheelNode('Repair', color: gc, sub: 'then tap', action: () => run({'do': 'mode', 'mode': 'repair'})),
-          WheelNode('Sell', color: gc, sub: 'then tap', action: () => run({'do': 'mode', 'mode': 'sell'})),
-          WheelNode(s.paused ? 'Resume' : 'Pause', color: gc, action: () => run({'do': 'pause'})),
+  ];
+}
+
+/// What the selected units can be told.
+List<WheelNode> ordersTree(GameState s, Run run) {
+  final oc = areaColors['orders']!;
+  final c = s.commands;
+  return [
+    if (c['attackmove'] == true) WheelNode('Attack move', color: oc, sub: 'then tap', action: () => run({'do': 'mode', 'mode': 'attackmove'})),
+    if (c['guard'] == true) WheelNode('Guard', color: oc, sub: 'then tap', action: () => run({'do': 'mode', 'mode': 'guard'})),
+    if (c['stop'] == true) WheelNode('Stop', color: oc, action: () => run({'do': 'command', 'cmd': 'stop'})),
+    if (c['deploy'] == true) WheelNode('Deploy', color: oc, action: () => run({'do': 'command', 'cmd': 'deploy'})),
+    if (c['scatter'] == true) WheelNode('Scatter', color: oc, action: () => run({'do': 'command', 'cmd': 'scatter'})),
+    if (s.stances.isNotEmpty)
+      WheelNode('Stance', color: oc, children: () => [
+            for (final st in s.stances) WheelNode(_stance(st), color: oc, action: () => run({'do': 'command', 'cmd': 'stance', 'stance': st})),
+          ]),
+  ];
+}
+
+/// Inside a building the player tapped: what it makes first, then what can be done with the building itself.
+List<WheelNode> buildingTree(GameState s, Selected b, Run run) {
+  final gc = areaColors['game']!;
+  return [
+    for (final q in s.queues)
+      if (b.produces.contains(q.type) && q.items.isNotEmpty) _queue(q, areaColors[q.buildsStructures ? 'build' : 'units']!, run),
+    WheelNode(b.repairing ? 'Stop repair' : 'Repair', color: gc,
+        sub: '${b.health}%', lock: b.health >= 100 ? 'not damaged' : null, highlight: b.repairing, keepOpen: true,
+        action: () => run({'do': 'repairSelected'})),
+    if (b.rally) WheelNode('Gather point', color: gc, sub: 'then tap', action: () => run({'do': 'rally'})),
+    if (b.canPrimary && b.n == 1)
+      WheelNode('Primary', color: gc, sub: b.primary ? 'units exit here' : null, highlight: b.primary, keepOpen: true, action: () => run({'do': 'primary'})),
+    if (s.commands['deploy'] == true) WheelNode('Pack up', color: gc, action: () => run({'do': 'command', 'cmd': 'deploy'})),
+    // Selling can't be undone, so it asks.
+    WheelNode('Sell', color: areaColors['powers']!, children: () => [
+          WheelNode(b.n == 1 ? 'Yes, sell it' : 'Yes, sell ${b.n}', color: areaColors['powers']!, action: () => run({'do': 'sellSelected'})),
         ]),
   ];
 }

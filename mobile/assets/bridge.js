@@ -134,6 +134,17 @@
     } catch (e) { sentIcons.delete(key); }
   };
 
+  // Setting where a building's new units gather: armed from its menu, the next tap on the battlefield is the spot (the
+  // page orders the selected building there, web/src/touch.ts), and then the building is let go.
+  let rally = '', press = null;
+  const selectedIds = () => (window.store?.getState().ui?.selection ?? []).map((a) => a.id).join();
+  addEventListener('pointerdown', (e) => { press = rally && e.isPrimary ? { x: e.clientX, y: e.clientY } : null; }, true);
+  addEventListener('pointerup', (e) => {
+    if (!rally || !press || !e.isPrimary || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) return;
+    const ids = rally;
+    setTimeout(() => { if (rally === ids && selectedIds() === ids) { rally = ''; window.game?.select([]); } }, 300);
+  }, true);
+
   const snapshot = () => {
     const s = window.store?.getState();
     if (!s) return null;
@@ -161,8 +172,17 @@
       type: c.type,
       items: c.items.map((i) => ({ name: i.name, label: i.label || label(i.name), cost: i.cost, buildable: i.buildable, building: i.building, power: i.power, requires: (i.requires ?? []).map(label) })),
     }));
-    const kinds = {};
-    for (const a of ui?.selection ?? []) if (a.own) kinds[a.type] = (kinds[a.type] ?? 0) + 1;
+    // What is selected, by type. A building also says what it offers (its menu, lib/hud/wheel_tree.dart).
+    const kinds = {}, actors = window.game?.client?.cur?.actorById;
+    for (const a of ui?.selection ?? []) {
+      if (!a.own) continue;
+      const flags = actors?.get(a.id)?.flags ?? 0; // web/src/sim/protocol.ts: 8 building, 128 being repaired
+      const k = (kinds[a.type] ??= { type: a.type, label: label(a.type), n: 0, ids: [], building: (flags & 8) !== 0, hp: 0, maxHp: 0,
+        repairing: false, produces: a.produces ?? [], canPrimary: !!a.canPrimary, primary: !!a.primary, rally: !!a.rally });
+      k.n++; k.ids.push(a.id); k.hp += a.hp; k.maxHp += a.maxHp; if (flags & 128) k.repairing = true;
+    }
+    const selection = Object.values(kinds).map(({ hp, maxHp, ...k }) => ({ ...k, health: maxHp ? Math.round(100 * hp / maxHp) : 100 }));
+    if (rally && rally !== selectedIds()) rally = '';
     let view = null;
     if (playing && window.game && s.info?.mapBounds) {
       const g = miniGeo(s.info);
@@ -191,13 +211,13 @@
       type: 'state', phase: s.phase === 'playing' && !playing ? 'page' : s.phase, paused: s.paused, win: ui?.win ?? '',
       cash: (ui?.cash ?? 0) + (ui?.storage ?? 0), power: ui?.power ?? null, mode: ui?.mode ?? '',
       queues, catalog,
-      selection: Object.entries(kinds).map(([type, n]) => ({ type, label: label(type), n })),
+      selection, rally: !!rally,
       commands: ui?.commands ?? {}, stances: ui?.stances ?? [],
       powers: (ui?.supportPowers ?? []).map((p) => ({ key: p.key, name: p.name, ready: p.ready, active: p.active, charge: p.total ? 1 - p.remaining / p.total : 1 })),
       groups: ui?.groups ?? [],
       objectives: mission.filter((o) => o.status === 'active' && !o.secondary).map((o) => o.text).slice(0, 3),
       goals: mission.map((o) => ({ text: o.text, status: o.status, secondary: !!o.secondary, progress: o.progress ?? '' })),
-      radar: !!ui?.radar, view, cc, prefs: prefs(s), feedback: soundAfterReport(!!s.feedbackOpen),
+      radar: !!ui?.radar, view, cc, prefs: prefs(s), feedback: soundAfterReport(!!s.feedbackOpen), report: s.feedbackReport ?? '',
     };
   };
 
@@ -298,6 +318,11 @@
         case 'command': g.command({ cmd: c.cmd, ...(c.stance ? { stance: c.stance } : {}) }); break;
         case 'mode': g.setMode(c.mode); break;
         case 'cancelMode': g.command({ cmd: 'mode', mode: 'none' }); break;
+        case 'deselect': rally = ''; g.select([]); break;
+        case 'repairSelected': g.command({ cmd: 'repair-selected' }); break;
+        case 'sellSelected': g.command({ cmd: 'sell-selected' }); break;
+        case 'primary': g.command({ cmd: 'primary' }); break;
+        case 'rally': rally = selectedIds(); break;
         case 'selectAll': g.selectHotkey?.('selectall', true); break;
         case 'selectOnScreen': g.selectHotkey?.('selectall', false); break;
         case 'group': g.group(c.index, c.action); break;
@@ -363,6 +388,7 @@
           window.rtsai?.openFeedback?.(shot || undefined);
           break;
         }
+        case 'retryFeedback': window.rtsai?.retryFeedback?.(); break;
         case 'setPref': {
           if (!['master', 'effects', 'music', 'voice'].includes(c.key)) break;
           window.rtsai?.savePreferences?.({ [c.key]: Math.max(0, Math.min(1, Number(c.value) || 0)) });

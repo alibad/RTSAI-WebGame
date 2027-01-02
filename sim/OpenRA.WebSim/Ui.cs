@@ -511,6 +511,18 @@ namespace OpenRA.WebSim
 						.Select(a => new Order("PrimaryProducer", a, false)));
 					break;
 
+				// The phone app's building menu: the selected buildings themselves, as the repair and sell modes order the one
+				// under the pointer (RepairOrderGenerator: a second order stops the repair; SellOrderGenerator).
+				case "repair-selected":
+					Issue(world, OwnSelection(world).Where(a => a.TraitsImplementing<RepairableBuilding>().Any(t => !t.IsTraitDisabled) && a.GetDamageState() != DamageState.Undamaged)
+						.Select(a => new Order("RepairBuilding", Local.PlayerActor, Target.FromActor(a), false)));
+					break;
+
+				case "sell-selected":
+					Issue(world, OwnSelection(world).Where(a => a.TraitsImplementing<Sellable>().Any(t => !t.IsTraitDisabled))
+						.Select(a => new Order("Sell", a, false)));
+					break;
+
 				case "supportpower":
 					var manager = Local.PlayerActor.TraitOrDefault<SupportPowerManager>();
 					if (manager != null && manager.Powers.TryGetValue(Str("key") ?? "", out var power) && power.Ready && !power.Disabled)

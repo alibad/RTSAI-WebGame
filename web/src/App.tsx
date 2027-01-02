@@ -18,7 +18,7 @@ import { campaign, launchable } from "./campaign";
 import { CoachPanel } from "./ui/Coach";
 import { Annotations } from "./ui/Annotations";
 import { installTelemetry } from "./net/telemetry";
-import { Feedback, openFeedbackFromApp } from "./ui/Feedback";
+import { Feedback, openFeedbackFromApp, retryFeedback } from "./ui/Feedback";
 import { FeedbackSlot } from "./ui/feedback/slot";
 import { MainMenu } from "./ui/MainMenu";
 import { GraphicsState } from "./ui/GraphicsState";
@@ -175,7 +175,7 @@ export default function App() {
     const params = new URLSearchParams(location.search);
     const g = new Game(canvasRef.current!);
     // rtsai: what the phone app's own menus need from the page beyond game and store (mobile/assets/bridge.js).
-    Object.assign(window as object, { game: g, store: useStore, rtsai: { campaign, launchable, firstBattleOffered, firstBattleScenario, preferences, savePreferences, openFeedback: openFeedbackFromApp } });
+    Object.assign(window as object, { game: g, store: useStore, rtsai: { campaign, launchable, firstBattleOffered, firstBattleScenario, preferences, savePreferences, openFeedback: openFeedbackFromApp, retryFeedback } });
     const only = params.get("only") ?? (params.get("shot") === "1" ? "r2" : null);
     if (only) g.renderer.actorFilter = (t) => g.client.str(t).startsWith(only);
     setGame(g);

@@ -6,6 +6,7 @@
     { "file": "audio-context-test.mjs" },
     { "file": "battle-plan-unit-test.mjs" },
     { "file": "companion-relay-test.mjs" },
+    { "file": "dictation-unit-test.mjs" },
     { "file": "ea-gate.test.mjs" },
     { "file": "earth-sites-test.mjs" },
     { "file": "earth-terrain-test.mjs" },

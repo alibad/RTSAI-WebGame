@@ -16,6 +16,7 @@ type Recognition = {
   lang: string;
   start: () => void;
   stop: () => void;
+  abort: () => void;
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: RecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -28,6 +29,25 @@ function recognitionConstructor(): (new () => Recognition) | null {
     webkitSpeechRecognition?: new () => Recognition;
   };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+/**
+ * The words of a whole session so far. Always rebuilt from every result, never added up event by event: phones send a
+ * finished result again (iOS repeats the whole text as the microphone stops, Android Chrome sends each result with the
+ * words of the ones before), and adding those up wrote everything twice.
+ */
+export function spokenText(results: ArrayLike<RecognitionResult>) {
+  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  let text = "";
+  for (let i = 0; i < results.length; i += 1) {
+    const words = (results[i]?.[0]?.transcript ?? "").trim();
+    if (!words) continue;
+    const before = plain(text), next = plain(words);
+    // Three words or more, so that a short word said twice ("no, no") stays.
+    if (before.split(" ").length >= 3 && next.startsWith(before)) text = words;
+    else text = `${text} ${words}`.trim();
+  }
+  return text;
 }
 
 const subscribeToNothing = () => () => {};
@@ -67,8 +87,9 @@ export function useFeedbackDictation(options: {
 
   const recognition = useRef<Recognition | null>(null);
   const prefix = useRef("");
-  const finalWords = useRef("");
   const deliberate = useRef(false);
+  // The session that was told to stop and may still send its last words.
+  const ending = useRef<Recognition | null>(null);
   // Kept in a ref so a re-render never tears down a running session.
   const latest = useRef({ getText, setText, onNotice, limits });
   useEffect(() => {
@@ -77,20 +98,29 @@ export function useFeedbackDictation(options: {
 
   const stop = useCallback(() => {
     deliberate.current = true;
+    if (recognition.current) ending.current = recognition.current;
     recognition.current?.stop();
     recognition.current = null;
     setField(null);
   }, []);
 
+  /**
+   * Microphone off now, and nothing it still sends is written. For sending and closing: the words heard so far are
+   * already in the field, and a late result would otherwise land in the next, empty report.
+   */
+  const cancel = useCallback(() => {
+    deliberate.current = true;
+    for (const session of [recognition.current, ending.current]) {
+      if (!session) continue;
+      session.onresult = session.onerror = session.onend = null;
+      try { session.abort(); } catch { /* already over */ }
+    }
+    recognition.current = ending.current = null;
+    setField(null);
+  }, []);
+
   // Never leave the microphone running behind a closed dialog.
-  useEffect(
-    () => () => {
-      deliberate.current = true;
-      recognition.current?.stop();
-      recognition.current = null;
-    },
-    [],
-  );
+  useEffect(() => cancel, [cancel]);
 
   const start = useCallback((next: DictationField) => {
     const Ctor = recognitionConstructor();
@@ -100,6 +130,9 @@ export function useFeedbackDictation(options: {
       );
       return;
     }
+
+    // Only one session at a time: one still sending its last words would write over the new one's.
+    cancel();
 
     const instance = new Ctor();
     instance.continuous = true;
@@ -112,24 +145,18 @@ export function useFeedbackDictation(options: {
     // Whatever is already typed is kept: dictation appends to it, so speaking
     // never destroys a half-written sentence.
     prefix.current = latest.current.getText(next).trimEnd();
-    finalWords.current = "";
     deliberate.current = false;
 
     instance.onresult = (event) => {
-      let interim = "";
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const result = event.results[i];
-        const words = result?.[0]?.transcript ?? "";
-        if (result?.isFinal) finalWords.current = `${finalWords.current} ${words}`.trim();
-        else interim += words;
-      }
-      const spoken = `${finalWords.current} ${interim}`.trim();
-      const joined = [prefix.current, spoken].filter(Boolean).join(" ");
+      const joined = [prefix.current, spokenText(event.results)].filter(Boolean).join(" ");
       const limit = latest.current.limits?.[next];
       latest.current.setText(next, limit ? joined.slice(0, limit) : joined);
     };
 
+    // Only the running session may switch the button off: an old one ending late must not stop a new one.
     instance.onerror = (event) => {
+      if (ending.current === instance) ending.current = null;
+      if (recognition.current !== instance) return;
       deliberate.current = true;
       recognition.current = null;
       setField(null);
@@ -140,6 +167,8 @@ export function useFeedbackDictation(options: {
     };
 
     instance.onend = () => {
+      if (ending.current === instance) ending.current = null;
+      if (recognition.current !== instance) return;
       recognition.current = null;
       setField(null);
       if (!deliberate.current) {
@@ -149,15 +178,16 @@ export function useFeedbackDictation(options: {
       }
     };
 
+    recognition.current = instance;
     try {
       instance.start();
     } catch {
+      recognition.current = null;
       latest.current.onNotice?.("Dictation could not start. You can still type.");
       return;
     }
-    recognition.current = instance;
     setField(next);
-  }, []);
+  }, [cancel]);
 
   const toggle = useCallback(
     (next: DictationField) => {
@@ -172,7 +202,7 @@ export function useFeedbackDictation(options: {
     [field, start, stop],
   );
 
-  return { supported, listening: field, toggle, stop };
+  return { supported, listening: field, toggle, stop, cancel };
 }
 
 /**

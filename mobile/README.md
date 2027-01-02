@@ -8,13 +8,16 @@ not the store app: nothing here is submitted to Apple.
 
 - **Play**: the game full screen in a WKWebView, landscape, with the app's own controls drawn by Flutter over the
   battlefield (owner, 23 December 2026: "it has to have its own interface ... a circular menu that expands"):
-  - the **command wheel** (`lib/hud/wheel.dart`): a round button at the right thumb opens six areas (Build, Units,
-    Powers, Orders, Army, Base); an area fans its choices out on an outer ring, and a choice that holds more (Units >
-    Vehicles) moves inwards. Tap through it, or press the button and slide to a choice and let go. Hold a queued
-    item to put it on hold. Names, costs, requirements, progress and cameos all come from the engine
+  - one round button for each thing to do, at the right thumb (owner, 2 January 2027: one menu for everything took too
+    many taps). **Build** opens straight on the structures, **Train** on the units, **Powers** on the support powers. Each
+    is a wheel (`lib/hud/wheel.dart`): tap through it, or press the button and slide to a choice and let go. Hold a
+    queued item to put it on hold. Names, costs, requirements, progress and cameos all come from the engine
     (`assets/bridge.js`), never from the app;
-  - money and power, the current mode with Cancel, Place for a finished building, the selection, and four group
-    buttons (tap selects, hold saves).
+  - **tap a building** to go into it: what it makes, Repair, Gather point, Primary and Sell (which asks first). Closing
+    its wheel lets go of it. Repair and Sell need a runtime with the `repair-selected` and `sell-selected` commands
+    (`sim/OpenRA.WebSim/Ui.cs`);
+  - at the top, what is selected with **Orders** and **Deselect**, the current mode with Cancel, and Place for a finished
+    building; money and power; the squads at the left edge (tap selects, hold saves), with All for the whole army.
   The web HUD is hidden during a match (the store's `uiHidden`); the battlefield keeps the game's own touch controls
   (`web/src/touch.ts`: tap to select or order, drag for a box, pinch and pan, long-press to order onto own units).
   Not yet: minimap, mission objectives panel, co-commander, multiplayer chat. Interaction prototype:

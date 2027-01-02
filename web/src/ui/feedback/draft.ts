@@ -1,6 +1,6 @@
 // The player's unsent feedback. Module state (not component state): it outlives closing the dialog and lives here
 // until it is sent or discarded.
-import { create } from "zustand";
+import { create, type StateCreator, type StoreApi, type UseBoundStore } from "zustand";
 import type { StoredFile } from "./report-files";
 
 /** A file of this draft already stored in Firestore (kept so a retry never stores it twice). */
@@ -39,21 +39,14 @@ type Draft = {
   reset: () => void;
 };
 
+const EMPTY = { text: "", category: "", autoCategory: false, rating: 0, shots: [], autoShot: null, voice: null, files: [], submissionId: null, reportCreatedAt: null };
+
 let localId = 0;
 const nextId = (prefix: string) => `${prefix}_${++localId}_${Date.now()}`;
 const revoke = (url?: string) => { if (url) URL.revokeObjectURL(url); };
 
-export const useFeedbackDraft = create<Draft>((set, get) => ({
-  text: "",
-  category: "",
-  autoCategory: false,
-  rating: 0,
-  shots: [],
-  autoShot: null,
-  voice: null,
-  files: [],
-  submissionId: null,
-  reportCreatedAt: null,
+const draft: StateCreator<Draft> = (set, get) => ({
+  ...EMPTY,
   set: (patch) => set(patch),
   addShot: (blob, auto = false) => {
     const id = nextId("shot");
@@ -105,6 +98,18 @@ export const useFeedbackDraft = create<Draft>((set, get) => ({
     s.shots.forEach((shot) => revoke(shot.previewUrl));
     revoke(s.voice?.previewUrl);
     s.files.forEach((file) => revoke(file.previewUrl));
-    set({ text: "", category: "", autoCategory: false, rating: 0, shots: [], autoShot: null, voice: null, files: [], submissionId: null, reportCreatedAt: null });
+    set(EMPTY);
   },
-}));
+});
+
+export type DraftStore = UseBoundStore<StoreApi<Draft>>;
+export const useFeedbackDraft: DraftStore = create<Draft>(draft);
+
+/** Takes the written report out of the form, to be sent on its own while the form is empty for the next one. */
+export function detachDraft(): DraftStore {
+  const s = useFeedbackDraft.getState();
+  const report = create<Draft>(draft);
+  report.setState({ text: s.text, category: s.category, rating: s.rating, shots: s.shots, voice: s.voice, files: s.files, submissionId: s.submissionId, reportCreatedAt: s.reportCreatedAt });
+  useFeedbackDraft.setState(EMPTY);
+  return report;
+}
