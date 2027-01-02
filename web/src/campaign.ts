@@ -36,7 +36,15 @@ export interface CampaignStory {
 export const CAMPAIGN_BASE = (import.meta.env.VITE_CAMPAIGN_BASE as string | undefined)?.replace(/\/?$/, "/") ?? null;
 
 // The phone app renames Red Alert's characters and inventions (app-names.json); rtsai.net keeps the story as written.
-export const campaign: CampaignStory = import.meta.env.VITE_NO_ORIGINALS === "1" ? { ...renameDeep(story as CampaignStory), provenance: APP_PROVENANCE } : story;
+// A recorded line that says an old name aloud plays as its caption alone there.
+function appStory(original: CampaignStory): CampaignStory {
+  const renamed = renameDeep(original);
+  for (const [id, calls] of Object.entries(renamed.radio ?? {})) calls.forEach((call, i) => {
+    if (call.line !== original.radio![id][i].line) delete call.audio;
+  });
+  return { ...renamed, provenance: APP_PROVENANCE };
+}
+export const campaign: CampaignStory = import.meta.env.VITE_NO_ORIGINALS === "1" ? appStory(story as CampaignStory) : story;
 
 /** A file under the campaign CDN folder, or null without one. */
 export const campaignAsset = (path: string) => (CAMPAIGN_BASE ? CAMPAIGN_BASE + path.replace(/^\//, "") : null);
